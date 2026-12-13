@@ -1,0 +1,769 @@
+import * as BABYLON from "@babylonjs/core";
+import "./style.css";
+
+type Difficulty = "easy" | "normal" | "hard";
+type Interactable = {
+  id: string;
+  label: string;
+  position: BABYLON.Vector3;
+  enabled: () => boolean;
+  interact: () => void;
+};
+type SavedGame = {
+  stage: number;
+  difficulty: Difficulty;
+  complete: boolean;
+};
+type Settings = {
+  sensitivity: number;
+  volume: number;
+  quality: "low" | "medium" | "high";
+  subtitles: boolean;
+};
+
+const STORAGE_KEY = "frontline-first-deployment-v1";
+const SETTINGS_KEY = "frontline-settings-v1";
+const canvas = document.getElementById("game-canvas") as HTMLCanvasElement;
+
+const byId = <T extends HTMLElement>(id: string): T => {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing UI element: ${id}`);
+  return element as T;
+};
+
+const ui = {
+  loading: byId<HTMLDivElement>("loading-screen"),
+  main: byId<HTMLElement>("main-menu"),
+  start: byId<HTMLButtonElement>("start-button"),
+  continue: byId<HTMLButtonElement>("continue-button"),
+  difficulty: byId<HTMLSelectElement>("difficulty-select"),
+  settingsButton: byId<HTMLButtonElement>("settings-button"),
+  settingsPanel: byId<HTMLElement>("settings-panel"),
+  settingsClose: byId<HTMLButtonElement>("settings-close"),
+  settingsSave: byId<HTMLButtonElement>("settings-save"),
+  sensitivity: byId<HTMLInputElement>("sensitivity-slider"),
+  volume: byId<HTMLInputElement>("volume-slider"),
+  quality: byId<HTMLSelectElement>("quality-select"),
+  subtitles: byId<HTMLInputElement>("subtitles-toggle"),
+  pause: byId<HTMLElement>("pause-panel"),
+  hud: byId<HTMLElement>("hud"),
+  objective: byId<HTMLDivElement>("objective-text"),
+  objectiveSub: byId<HTMLDivElement>("objective-subtext"),
+  compass: byId<HTMLDivElement>("compass-value"),
+  prompt: byId<HTMLDivElement>("interaction-prompt"),
+  dialogue: byId<HTMLElement>("dialogue-panel"),
+  dialogueSpeaker: byId<HTMLDivElement>("dialogue-speaker"),
+  dialogueLine: byId<HTMLParagraphElement>("dialogue-line"),
+  dialogueNext: byId<HTMLButtonElement>("dialogue-next"),
+  toast: byId<HTMLDivElement>("toast"),
+  mayaState: byId<HTMLSpanElement>("maya-state"),
+  complete: byId<HTMLElement>("mission-complete"),
+  resume: byId<HTMLButtonElement>("resume-button"),
+  pauseSettingsButton: byId<HTMLButtonElement>("pause-settings-button"),
+  restart: byId<HTMLButtonElement>("restart-button"),
+  returnMenu: byId<HTMLButtonElement>("return-menu-button"),
+  replay: byId<HTMLButtonElement>("replay-button"),
+  completeMenu: byId<HTMLButtonElement>("complete-menu-button")
+};
+
+let engine: BABYLON.Engine | null = null;
+let scene: BABYLON.Scene | null = null;
+let camera: BABYLON.UniversalCamera | null = null;
+let exitMarker: BABYLON.TransformNode | null = null;
+let interactables: Interactable[] = [];
+let currentStage = 0;
+let difficulty: Difficulty = "normal";
+let settings: Settings = { sensitivity: 3800, volume: 70, quality: "medium", subtitles: true };
+let paused = false;
+let missionActive = false;
+let dialogueActive = false;
+let currentDialogue: string[] = [];
+let dialogueIndex = 0;
+let dialogueDone: (() => void) | null = null;
+let toastTimer = 0;
+let jumpVelocity = 0;
+let crouching = false;
+let wasCrouching = false;
+let savedBaseY = 1.7;
+
+const objectiveData = [
+  ["Meet your team", "Report to Sgt. Hale in the staging area."],
+  ["Inspect the communications terminal", "Check the terminal outside the operations building."],
+  ["Find the technician", "Speak with Maya at the service bay."],
+  ["Reach the rendezvous point", "Head to the marked point in the central yard."]
+];
+
+function loadSavedGame(): SavedGame | null {
+  try {
+    const value = localStorage.getItem(STORAGE_KEY);
+    if (!value) return null;
+    const parsed = JSON.parse(value) as SavedGame;
+    if (!Number.isInteger(parsed.stage) || parsed.stage < 0 || parsed.stage > 3) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveGame(): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ stage: currentStage, difficulty, complete: false } satisfies SavedGame));
+  } catch {
+    showToast("Progress could not be saved in this browser.");
+  }
+}
+
+function loadSettings(): void {
+  try {
+    const value = localStorage.getItem(SETTINGS_KEY);
+    if (value) settings = { ...settings, ...(JSON.parse(value) as Partial<Settings>) };
+  } catch {
+    // Use safe defaults if browser storage is unavailable.
+  }
+  ui.sensitivity.value = String(settings.sensitivity);
+  ui.volume.value = String(settings.volume);
+  ui.quality.value = settings.quality;
+  ui.subtitles.checked = settings.subtitles;
+}
+
+function saveSettings(): void {
+  settings = {
+    sensitivity: Number(ui.sensitivity.value),
+    volume: Number(ui.volume.value),
+    quality: ui.quality.value as Settings["quality"],
+    subtitles: ui.subtitles.checked
+  };
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    showToast("Settings will only last for this session.");
+  }
+  if (camera) camera.angularSensibility = settings.sensitivity;
+  if (engine) {
+    const scale = settings.quality === "low" ? 1.45 : settings.quality === "high" ? 0.78 : 1;
+    engine.setHardwareScalingLevel(scale);
+  }
+  ui.settingsPanel.classList.add("hidden");
+}
+
+function showToast(message: string): void {
+  ui.toast.textContent = message;
+  ui.toast.classList.remove("hidden");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => ui.toast.classList.add("hidden"), 2600);
+}
+
+function setObjective(stage: number): void {
+  const entry = objectiveData[Math.min(stage, objectiveData.length - 1)];
+  ui.objective.textContent = entry[0];
+  ui.objectiveSub.textContent = entry[1];
+  if (stage === 3) ui.mayaState.textContent = "SAFE";
+}
+
+function setStage(stage: number): void {
+  currentStage = Math.max(0, Math.min(3, stage));
+  setObjective(currentStage);
+  exitMarker?.setEnabled(currentStage >= 3);
+  saveGame();
+  if (currentStage === 1) showToast("New objective: inspect the communications terminal.");
+  if (currentStage === 2) showToast("Communications are restored. Find Maya at the service bay.");
+  if (currentStage === 3) showToast("Rendezvous point marked. Proceed to the central yard.");
+}
+
+function createMaterial(
+  name: string,
+  color: BABYLON.Color3,
+  sceneRef: BABYLON.Scene,
+  options: { emissive?: BABYLON.Color3; metallic?: number; roughness?: number } = {}
+): BABYLON.StandardMaterial {
+  const material = new BABYLON.StandardMaterial(name, sceneRef);
+  material.diffuseColor = color;
+  material.specularColor = new BABYLON.Color3(0.18, 0.18, 0.18);
+  material.specularPower = 48;
+  if (options.emissive) material.emissiveColor = options.emissive;
+  return material;
+}
+
+function addBox(
+  name: string,
+  position: BABYLON.Vector3,
+  size: { width: number; height: number; depth: number },
+  material: BABYLON.Material,
+  sceneRef: BABYLON.Scene,
+  collidable = true
+): BABYLON.Mesh {
+  const mesh = BABYLON.MeshBuilder.CreateBox(name, size, sceneRef);
+  mesh.position.copyFrom(position);
+  mesh.material = material;
+  mesh.checkCollisions = collidable;
+  mesh.receiveShadows = true;
+  return mesh;
+}
+
+function createBuilding(
+  sceneRef: BABYLON.Scene,
+  materials: Record<string, BABYLON.StandardMaterial>,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  height: number,
+  label: string
+): void {
+  const wall = 0.55;
+  addBox(`${label}-floor`, new BABYLON.Vector3(x, 0.12, z), { width, height: 0.24, depth }, materials.concrete, sceneRef);
+  addBox(`${label}-back`, new BABYLON.Vector3(x, height / 2, z - depth / 2), { width, height, depth: wall }, materials.wall, sceneRef);
+  addBox(`${label}-left`, new BABYLON.Vector3(x - width / 2, height / 2, z), { width: wall, height, depth }, materials.wall, sceneRef);
+  addBox(`${label}-right`, new BABYLON.Vector3(x + width / 2, height / 2, z), { width: wall, height, depth }, materials.wall, sceneRef);
+  const frontZ = z + depth / 2;
+  const doorGap = 3.2;
+  const sideWidth = (width - doorGap) / 2;
+  addBox(`${label}-front-left`, new BABYLON.Vector3(x - (doorGap + sideWidth) / 2, height / 2, frontZ), { width: sideWidth, height, depth: wall }, materials.wall, sceneRef);
+  addBox(`${label}-front-right`, new BABYLON.Vector3(x + (doorGap + sideWidth) / 2, height / 2, frontZ), { width: sideWidth, height, depth: wall }, materials.wall, sceneRef);
+  addBox(`${label}-door-header`, new BABYLON.Vector3(x, height - 0.45, frontZ), { width: doorGap, height: 0.9, depth: wall }, materials.trim, sceneRef);
+  addBox(`${label}-roof`, new BABYLON.Vector3(x, height + 0.18, z), { width: width + 0.5, height: 0.36, depth: depth + 0.5 }, materials.roof, sceneRef);
+
+  for (const offset of [-width * 0.32, width * 0.32]) {
+    const windowMesh = addBox(
+      `${label}-window-${offset}`,
+      new BABYLON.Vector3(x + offset, height * 0.58, frontZ + 0.29),
+      { width: 2.4, height: 1.1, depth: 0.08 },
+      materials.glass,
+      sceneRef,
+      false
+    );
+    windowMesh.material = materials.glass;
+  }
+
+  addBox(`${label}-awning`, new BABYLON.Vector3(x, height * 0.72, frontZ + 1.5), { width: 5.6, height: 0.18, depth: 3.2 }, materials.trim, sceneRef);
+  for (const dx of [-2.5, 2.5]) {
+    addBox(`${label}-awning-post-${dx}`, new BABYLON.Vector3(x + dx, height * 0.36, frontZ + 2.7), { width: 0.16, height: height * 0.72, depth: 0.16 }, materials.trim, sceneRef);
+  }
+  addBox(`${label}-roof-unit`, new BABYLON.Vector3(x + width * 0.28, height + 0.62, z - 1), { width: 2.2, height: 0.7, depth: 1.5 }, materials.metal, sceneRef);
+}
+
+function createTree(sceneRef: BABYLON.Scene, x: number, z: number, trunkMat: BABYLON.Material, leafMat: BABYLON.Material): void {
+  const trunk = BABYLON.MeshBuilder.CreateCylinder("tree-trunk", { height: 3.3, diameterTop: 0.25, diameterBottom: 0.48, tessellation: 7 }, sceneRef);
+  trunk.position.set(x, 1.65, z);
+  trunk.material = trunkMat;
+  trunk.checkCollisions = true;
+  const crown = BABYLON.MeshBuilder.CreateSphere("tree-crown", { diameter: 3.5, segments: 7 }, sceneRef);
+  crown.position.set(x, 3.8, z);
+  crown.scaling.y = 1.3;
+  crown.material = leafMat;
+  crown.checkCollisions = true;
+}
+
+function createFence(sceneRef: BABYLON.Scene, material: BABYLON.Material, start: number, end: number, z: number): void {
+  for (let x = start; x <= end; x += 4) {
+    addBox("fence-post", new BABYLON.Vector3(x, 1.15, z), { width: 0.16, height: 2.3, depth: 0.16 }, material, sceneRef);
+  }
+  addBox("fence-rail-top", new BABYLON.Vector3((start + end) / 2, 1.95, z), { width: end - start + 0.2, height: 0.12, depth: 0.12 }, material, sceneRef);
+  addBox("fence-rail-bottom", new BABYLON.Vector3((start + end) / 2, 0.65, z), { width: end - start + 0.2, height: 0.12, depth: 0.12 }, material, sceneRef);
+}
+
+function createCharacter(
+  sceneRef: BABYLON.Scene,
+  name: string,
+  position: BABYLON.Vector3,
+  clothes: BABYLON.Material,
+  accent: BABYLON.Material,
+  markerColor: BABYLON.Color3
+): BABYLON.TransformNode {
+  const root = new BABYLON.TransformNode(name, sceneRef);
+  root.position.copyFrom(position);
+
+  const torso = BABYLON.MeshBuilder.CreateCylinder(`${name}-torso`, { height: 1.12, diameterTop: 0.62, diameterBottom: 0.78, tessellation: 10 }, sceneRef);
+  torso.position.y = 1.25;
+  torso.material = clothes;
+  torso.parent = root;
+
+  const vest = BABYLON.MeshBuilder.CreateBox(`${name}-vest`, { width: 0.69, height: 0.66, depth: 0.35 }, sceneRef);
+  vest.position.set(0, 1.32, 0.03);
+  vest.material = accent;
+  vest.parent = root;
+
+  const head = BABYLON.MeshBuilder.CreateSphere(`${name}-head`, { diameter: 0.47, segments: 10 }, sceneRef);
+  head.position.y = 2.08;
+  head.material = createMaterial(`${name}-skin`, new BABYLON.Color3(0.59, 0.46, 0.36), sceneRef);
+  head.parent = root;
+
+  const helmet = BABYLON.MeshBuilder.CreateSphere(`${name}-helmet`, { diameter: 0.53, segments: 10 }, sceneRef);
+  helmet.scaling.y = 0.52;
+  helmet.position.y = 2.25;
+  helmet.material = accent;
+  helmet.parent = root;
+
+  for (const side of [-1, 1]) {
+    const arm = BABYLON.MeshBuilder.CreateCylinder(`${name}-arm-${side}`, { height: 0.88, diameter: 0.2, tessellation: 8 }, sceneRef);
+    arm.position.set(side * 0.46, 1.28, 0);
+    arm.rotation.z = side * -0.16;
+    arm.material = clothes;
+    arm.parent = root;
+
+    const leg = BABYLON.MeshBuilder.CreateCylinder(`${name}-leg-${side}`, { height: 0.86, diameter: 0.25, tessellation: 8 }, sceneRef);
+    leg.position.set(side * 0.2, 0.48, 0);
+    leg.material = accent;
+    leg.parent = root;
+  }
+
+  const marker = BABYLON.MeshBuilder.CreateTorus(`${name}-marker`, { diameter: 0.88, thickness: 0.045, tessellation: 24 }, sceneRef);
+  marker.position.y = 0.1;
+  marker.rotation.x = Math.PI / 2;
+  marker.material = createMaterial(`${name}-marker-mat`, markerColor, sceneRef, { emissive: markerColor.scale(0.55) });
+  marker.parent = root;
+
+  const nameOrb = BABYLON.MeshBuilder.CreateSphere(`${name}-marker-orb`, { diameter: 0.16, segments: 8 }, sceneRef);
+  nameOrb.position.y = 2.65;
+  nameOrb.material = marker.material;
+  nameOrb.parent = root;
+
+  return root;
+}
+
+function createConsole(sceneRef: BABYLON.Scene, materials: Record<string, BABYLON.StandardMaterial>, position: BABYLON.Vector3): void {
+  addBox("comms-console-base", position.add(new BABYLON.Vector3(0, 0.58, 0)), { width: 2.5, height: 1.16, depth: 0.9 }, materials.metal, sceneRef);
+  addBox("comms-console-screen-frame", position.add(new BABYLON.Vector3(0, 1.5, -0.16)), { width: 1.65, height: 0.92, depth: 0.14 }, materials.trim, sceneRef);
+  addBox("comms-console-screen", position.add(new BABYLON.Vector3(0, 1.52, -0.065)), { width: 1.4, height: 0.68, depth: 0.025 }, materials.screen, sceneRef, false);
+  for (let i = 0; i < 4; i++) {
+    addBox("console-button", position.add(new BABYLON.Vector3(-0.65 + i * 0.42, 1.08, -0.45)), { width: 0.16, height: 0.08, depth: 0.12 }, materials.indicator, sceneRef, false);
+  }
+}
+
+function buildWorld(sceneRef: BABYLON.Scene): void {
+  const mats = {
+    grass: createMaterial("grass", new BABYLON.Color3(0.24, 0.29, 0.24), sceneRef),
+    concrete: createMaterial("concrete", new BABYLON.Color3(0.36, 0.38, 0.37), sceneRef),
+    asphalt: createMaterial("asphalt", new BABYLON.Color3(0.13, 0.16, 0.17), sceneRef),
+    wall: createMaterial("painted-concrete", new BABYLON.Color3(0.46, 0.48, 0.46), sceneRef),
+    roof: createMaterial("roof", new BABYLON.Color3(0.19, 0.23, 0.23), sceneRef),
+    trim: createMaterial("trim", new BABYLON.Color3(0.18, 0.25, 0.25), sceneRef),
+    metal: createMaterial("metal", new BABYLON.Color3(0.25, 0.3, 0.31), sceneRef),
+    glass: createMaterial("glass", new BABYLON.Color3(0.08, 0.18, 0.2), sceneRef, { emissive: new BABYLON.Color3(0.02, 0.08, 0.1) }),
+    screen: createMaterial("screen", new BABYLON.Color3(0.07, 0.28, 0.31), sceneRef, { emissive: new BABYLON.Color3(0.05, 0.32, 0.36) }),
+    indicator: createMaterial("indicator", new BABYLON.Color3(0.16, 0.75, 0.66), sceneRef, { emissive: new BABYLON.Color3(0.12, 0.6, 0.5) }),
+    treeTrunk: createMaterial("tree-trunk", new BABYLON.Color3(0.24, 0.19, 0.14), sceneRef),
+    leaves: createMaterial("tree-leaves", new BABYLON.Color3(0.17, 0.23, 0.18), sceneRef)
+  };
+
+  const ground = BABYLON.MeshBuilder.CreateGround("terrain", { width: 170, height: 170, subdivisions: 2 }, sceneRef);
+  ground.position.y = -0.08;
+  ground.material = mats.grass;
+  ground.checkCollisions = true;
+
+  const yard = BABYLON.MeshBuilder.CreateGround("central-yard", { width: 58, height: 82, subdivisions: 1 }, sceneRef);
+  yard.position.y = -0.015;
+  yard.material = mats.concrete;
+  yard.checkCollisions = true;
+
+  const accessRoad = BABYLON.MeshBuilder.CreateGround("access-road", { width: 8.5, height: 95, subdivisions: 1 }, sceneRef);
+  accessRoad.position.set(0, 0.008, -2);
+  accessRoad.material = mats.asphalt;
+
+  for (let z = -42; z <= 43; z += 8) {
+    addBox("road-marking", new BABYLON.Vector3(0, 0.018, z), { width: 0.13, height: 0.02, depth: 3.4 }, mats.concrete, sceneRef, false);
+  }
+
+  createBuilding(sceneRef, mats, -19, -3, 18, 14, 5.3, "operations");
+  createBuilding(sceneRef, mats, 22, -3, 15, 13, 4.7, "service-bay");
+
+  // Containers and covered storage give the yard a lived-in military logistics feel.
+  const containerA = createMaterial("container-sage", new BABYLON.Color3(0.25, 0.32, 0.27), sceneRef);
+  const containerB = createMaterial("container-slate", new BABYLON.Color3(0.22, 0.28, 0.31), sceneRef);
+  addBox("container-a", new BABYLON.Vector3(-35, 1.25, 5), { width: 8, height: 2.5, depth: 2.8 }, containerA, sceneRef);
+  addBox("container-b", new BABYLON.Vector3(-35, 1.25, 9), { width: 8, height: 2.5, depth: 2.8 }, containerB, sceneRef);
+  addBox("storage-shed", new BABYLON.Vector3(38, 1.7, -16), { width: 7, height: 3.4, depth: 8 }, mats.roof, sceneRef);
+
+  // Perimeter barriers, fence lines, and bollards define the playable space.
+  createFence(sceneRef, mats.metal, -43, -7, -43);
+  createFence(sceneRef, mats.metal, 7, 43, -43);
+  createFence(sceneRef, mats.metal, -43, -8, 43);
+  createFence(sceneRef, mats.metal, 8, 43, 43);
+  for (const x of [-5, -3, 3, 5]) {
+    addBox("yard-bollard", new BABYLON.Vector3(x, 0.58, -13), { width: 0.42, height: 1.16, depth: 0.42 }, mats.metal, sceneRef);
+  }
+
+  for (const [x, z] of [
+    [-48, -30], [-48, -12], [-47, 15], [-42, 33],
+    [47, -30], [48, -8], [46, 17], [43, 35],
+    [-30, 34], [-17, 36], [18, 35], [33, 31]
+  ]) createTree(sceneRef, x, z, mats.treeTrunk, mats.leaves);
+
+  for (const z of [-28, -6, 18, 34]) {
+    const pole = BABYLON.MeshBuilder.CreateCylinder("yard-light-pole", { height: 7, diameter: 0.16, tessellation: 8 }, sceneRef);
+    pole.position.set(9.5, 3.5, z);
+    pole.material = mats.metal;
+    const lamp = BABYLON.MeshBuilder.CreateSphere("yard-light", { diameter: 0.4, segments: 8 }, sceneRef);
+    lamp.position.set(9.5, 7.05, z);
+    lamp.material = mats.indicator;
+  }
+
+  createConsole(sceneRef, mats, new BABYLON.Vector3(-19, 0, 9));
+
+  const haleClothes = createMaterial("hale-uniform", new BABYLON.Color3(0.24, 0.3, 0.25), sceneRef);
+  const haleVest = createMaterial("hale-vest", new BABYLON.Color3(0.16, 0.2, 0.18), sceneRef);
+  const mayaClothes = createMaterial("maya-uniform", new BABYLON.Color3(0.32, 0.35, 0.3), sceneRef);
+  const mayaVest = createMaterial("maya-vest", new BABYLON.Color3(0.2, 0.24, 0.22), sceneRef);
+
+  createCharacter(sceneRef, "sergeant-hale", new BABYLON.Vector3(-5, 0, -21), haleClothes, haleVest, new BABYLON.Color3(0.3, 0.78, 0.66));
+  createCharacter(sceneRef, "technician-maya", new BABYLON.Vector3(22, 0, 9), mayaClothes, mayaVest, new BABYLON.Color3(0.87, 0.68, 0.31));
+
+  // The extraction marker is only enabled after the final conversation.
+  const marker = new BABYLON.TransformNode("rendezvous-marker", sceneRef);
+  marker.position.set(0, 0, 36);
+  const ring = BABYLON.MeshBuilder.CreateTorus("rendezvous-ring", { diameter: 5.4, thickness: 0.12, tessellation: 32 }, sceneRef);
+  ring.position.y = 0.12;
+  ring.rotation.x = Math.PI / 2;
+  ring.material = createMaterial("rendezvous-ring-material", new BABYLON.Color3(0.2, 0.78, 0.75), sceneRef, { emissive: new BABYLON.Color3(0.2, 0.78, 0.75) });
+  ring.parent = marker;
+  const beam = BABYLON.MeshBuilder.CreateCylinder("rendezvous-beam", { height: 4.5, diameter: 0.09, tessellation: 10 }, sceneRef);
+  beam.position.y = 2.3;
+  beam.material = createMaterial("rendezvous-beam-material", new BABYLON.Color3(0.15, 0.65, 0.63), sceneRef, { emissive: new BABYLON.Color3(0.1, 0.55, 0.55) });
+  beam.parent = marker;
+  marker.setEnabled(false);
+  exitMarker = marker;
+
+  interactables = [
+    {
+      id: "hale",
+      label: "E — Talk to Sgt. Hale",
+      position: new BABYLON.Vector3(-5, 1.3, -21),
+      enabled: () => currentStage === 0,
+      interact: () => showDialogue("Sgt. Hale", [
+        "You're the last member of the response team. Welcome to the outpost.",
+        "The communications system dropped out a few minutes ago. We have a technician looking into it.",
+        "Check the terminal outside Operations. I'll stay here and keep the team organized."
+      ], () => setStage(1))
+    },
+    {
+      id: "terminal",
+      label: "E — Inspect communications terminal",
+      position: new BABYLON.Vector3(-19, 1.2, 10.5),
+      enabled: () => currentStage === 1,
+      interact: () => showDialogue("Communications Console", [
+        "LOCAL STATUS: LINK UNAVAILABLE.",
+        "A diagnostic log shows that the facility's backup power system has entered a fault state.",
+        "The terminal restores the local network. The yard lights switch to emergency mode."
+      ], () => {
+        triggerPowerFailure(sceneRef);
+        setStage(2);
+      })
+    },
+    {
+      id: "maya",
+      label: "E — Talk to Maya",
+      position: new BABYLON.Vector3(22, 1.3, 9),
+      enabled: () => currentStage === 2,
+      interact: () => showDialogue("Maya", [
+        "That did it. The local network is back online.",
+        "I checked the service bay and confirmed everyone here is accounted for.",
+        "Hale is waiting at the rendezvous point. Let's regroup."
+      ], () => setStage(3))
+    }
+  ];
+}
+
+function triggerPowerFailure(sceneRef: BABYLON.Scene): void {
+  if (sceneRef.metadata?.powerEventDone) return;
+  sceneRef.metadata = { ...(sceneRef.metadata ?? {}), powerEventDone: true };
+  sceneRef.fogColor = new BABYLON.Color3(0.16, 0.2, 0.21);
+  sceneRef.fogDensity = 0.0031;
+  const emergency = new BABYLON.PointLight("emergency-light", new BABYLON.Vector3(-19, 3.4, 9), sceneRef);
+  emergency.diffuse = new BABYLON.Color3(0.8, 0.22, 0.12);
+  emergency.intensity = 1.15;
+  emergency.range = 18;
+  showToast("Backup lighting active. Local communications restored.");
+}
+
+function openDialogue(speaker: string, lines: string[], onDone: () => void): void {
+  if (!camera || dialogueActive) return;
+  dialogueActive = true;
+  currentDialogue = lines;
+  dialogueIndex = 0;
+  dialogueDone = onDone;
+  camera.detachControl();
+  ui.dialogueSpeaker.textContent = speaker;
+  ui.dialogueLine.textContent = lines[0] ?? "";
+  ui.dialogue.classList.remove("hidden");
+  ui.dialogueNext.innerHTML = lines.length > 1 ? 'Continue <span>›</span>' : 'Close <span>›</span>';
+}
+
+function advanceDialogue(): void {
+  if (!dialogueActive) return;
+  dialogueIndex++;
+  if (dialogueIndex < currentDialogue.length) {
+    ui.dialogueLine.textContent = currentDialogue[dialogueIndex];
+    ui.dialogueNext.innerHTML = dialogueIndex === currentDialogue.length - 1 ? 'Finish <span>›</span>' : 'Continue <span>›</span>';
+    return;
+  }
+  dialogueActive = false;
+  ui.dialogue.classList.add("hidden");
+  const done = dialogueDone;
+  dialogueDone = null;
+  done?.();
+  if (camera && missionActive && !paused) camera.attachControl(canvas, true);
+}
+
+function nearestInteractable(): Interactable | null {
+  if (!camera) return null;
+  let nearest: Interactable | null = null;
+  let nearestDistance = 3.25;
+  for (const item of interactables) {
+    if (!item.enabled()) continue;
+    const distance = BABYLON.Vector3.Distance(camera.position, item.position);
+    if (distance < nearestDistance) {
+      nearest = item;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
+function interact(): void {
+  const nearest = nearestInteractable();
+  if (nearest) nearest.interact();
+  else showToast("Move closer to an available interaction.");
+}
+
+function finishMission(): void {
+  if (!missionActive) return;
+  missionActive = false;
+  paused = true;
+  camera?.detachControl();
+  ui.prompt.classList.add("hidden");
+  ui.hud.classList.add("hidden");
+  ui.complete.classList.remove("hidden");
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ stage: 3, difficulty, complete: true } satisfies SavedGame));
+  } catch {
+    // Completion screen can still be shown without persistent storage.
+  }
+}
+
+function startEngineIfNeeded(): void {
+  if (engine && scene && camera) return;
+
+  engine = new BABYLON.Engine(canvas, true, {
+    antialias: true,
+    stencil: true,
+    preserveDrawingBuffer: false,
+    powerPreference: "high-performance",
+    adaptToDeviceRatio: true
+  });
+  scene = new BABYLON.Scene(engine);
+  scene.clearColor = new BABYLON.Color4(0.48, 0.55, 0.57, 1);
+  scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+  scene.fogColor = new BABYLON.Color3(0.48, 0.55, 0.57);
+  scene.fogDensity = 0.0022;
+  scene.collisionsEnabled = true;
+  scene.gravity = new BABYLON.Vector3(0, -0.2, 0);
+
+  const ambient = new BABYLON.HemisphericLight("ambient-light", new BABYLON.Vector3(0, 1, 0), scene);
+  ambient.intensity = 0.82;
+  ambient.diffuse = new BABYLON.Color3(0.78, 0.82, 0.8);
+  ambient.groundColor = new BABYLON.Color3(0.28, 0.31, 0.29);
+
+  const sun = new BABYLON.DirectionalLight("sun-light", new BABYLON.Vector3(-0.45, -1, 0.28), scene);
+  sun.position = new BABYLON.Vector3(35, 60, -25);
+  sun.intensity = 1.2;
+
+  camera = new BABYLON.UniversalCamera("player-camera", new BABYLON.Vector3(0, 1.7, -35), scene);
+  camera.setTarget(new BABYLON.Vector3(0, 1.7, -25));
+  camera.attachControl(canvas, true);
+  camera.keysUp = [87];
+  camera.keysDown = [83];
+  camera.keysLeft = [65];
+  camera.keysRight = [68];
+  camera.speed = 0.2;
+  camera.inertia = 0.72;
+  camera.angularSensibility = settings.sensitivity;
+  camera.checkCollisions = true;
+  camera.applyGravity = false;
+  camera.ellipsoid = new BABYLON.Vector3(0.42, 0.86, 0.42);
+
+  buildWorld(scene);
+  scene.onBeforeRenderObservable.add(() => updateFrame());
+  engine.runRenderLoop(() => {
+    if (scene) scene.render();
+  });
+  window.addEventListener("resize", () => engine?.resize());
+  const scale = settings.quality === "low" ? 1.45 : settings.quality === "high" ? 0.78 : 1;
+  engine.setHardwareScalingLevel(scale);
+  ui.loading.classList.add("hidden");
+}
+
+function resetPlayerForStage(stage: number): void {
+  if (!camera) return;
+  const spawns = [
+    new BABYLON.Vector3(0, 1.7, -35),
+    new BABYLON.Vector3(-12, 1.7, 10),
+    new BABYLON.Vector3(12, 1.7, 8),
+    new BABYLON.Vector3(0, 1.7, 20)
+  ];
+  camera.position.copyFrom(spawns[stage] ?? spawns[0]);
+  camera.rotation.set(0, 0, 0);
+  camera.setTarget(camera.position.add(new BABYLON.Vector3(0, 0, 10)));
+  jumpVelocity = 0;
+}
+
+function beginDeployment(resume: boolean): void {
+  difficulty = ui.difficulty.value as Difficulty;
+  if (resume) {
+    const saved = loadSavedGame();
+    if (saved) {
+      currentStage = saved.complete ? 0 : saved.stage;
+      difficulty = saved.difficulty;
+    }
+  } else {
+    currentStage = 0;
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  }
+
+  startEngineIfNeeded();
+  resetPlayerForStage(currentStage);
+  setObjective(currentStage);
+  if (currentStage >= 2 && scene) triggerPowerFailure(scene);
+  exitMarker?.setEnabled(currentStage >= 3);
+  missionActive = true;
+  paused = false;
+  dialogueActive = false;
+  ui.main.classList.add("hidden");
+  ui.complete.classList.add("hidden");
+  ui.pause.classList.add("hidden");
+  ui.hud.classList.remove("hidden");
+  ui.dialogue.classList.add("hidden");
+  camera?.attachControl(canvas, true);
+  canvas.focus();
+  showToast("Deployment started. Press E when an interaction prompt appears.");
+}
+
+function updateFrame(): void {
+  if (!camera || !scene || !missionActive) return;
+  const keys = scene.getEngine().getInputElement();
+  void keys;
+  const keyboard = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys ?? new Set<string>();
+  const sprinting = keyboard.has("ShiftLeft") || keyboard.has("ShiftRight");
+  crouching = keyboard.has("ControlLeft") || keyboard.has("ControlRight");
+  camera.speed = crouching ? 0.105 : sprinting ? 0.39 : 0.2;
+
+  if (crouching !== wasCrouching) {
+    camera.position.y = crouching ? 1.18 : 1.7;
+    wasCrouching = crouching;
+  }
+  if (jumpVelocity !== 0) {
+    camera.position.y += jumpVelocity;
+    jumpVelocity -= 0.012;
+    if (camera.position.y <= (crouching ? 1.18 : 1.7)) {
+      camera.position.y = crouching ? 1.18 : 1.7;
+      jumpVelocity = 0;
+    }
+  }
+
+  const direction = camera.getDirection(BABYLON.Vector3.Forward());
+  const heading = (Math.atan2(direction.x, direction.z) * 180 / Math.PI + 360) % 360;
+  const cardinal = heading < 45 || heading >= 315 ? "N" : heading < 135 ? "E" : heading < 225 ? "S" : "W";
+  ui.compass.innerHTML = `${cardinal} <span>${String(Math.round(heading)).padStart(3, "0")}°</span>`;
+
+  if (!dialogueActive && !paused) {
+    const nearest = nearestInteractable();
+    if (nearest) {
+      ui.prompt.textContent = nearest.label;
+      ui.prompt.classList.remove("hidden");
+    } else {
+      ui.prompt.classList.add("hidden");
+    }
+    if (currentStage === 3 && exitMarker && BABYLON.Vector3.Distance(camera.position, exitMarker.position) < 3.4) {
+      finishMission();
+    }
+  }
+}
+
+function pauseGame(): void {
+  if (!missionActive || dialogueActive || paused) return;
+  paused = true;
+  camera?.detachControl();
+  ui.pause.classList.remove("hidden");
+  ui.prompt.classList.add("hidden");
+}
+
+function resumeGame(): void {
+  paused = false;
+  ui.pause.classList.add("hidden");
+  camera?.attachControl(canvas, true);
+  canvas.focus();
+}
+
+function returnToMenu(): void {
+  missionActive = false;
+  paused = false;
+  dialogueActive = false;
+  camera?.detachControl();
+  ui.pause.classList.add("hidden");
+  ui.hud.classList.add("hidden");
+  ui.complete.classList.add("hidden");
+  ui.dialogue.classList.add("hidden");
+  ui.main.classList.remove("hidden");
+  refreshContinueButton();
+}
+
+function refreshContinueButton(): void {
+  const saved = loadSavedGame();
+  if (saved && saved.stage > 0 && !saved.complete) ui.continue.classList.remove("hidden");
+  else ui.continue.classList.add("hidden");
+}
+
+function setupEvents(): void {
+  ui.start.addEventListener("click", () => beginDeployment(false));
+  ui.continue.addEventListener("click", () => beginDeployment(true));
+  ui.settingsButton.addEventListener("click", () => ui.settingsPanel.classList.remove("hidden"));
+  ui.settingsClose.addEventListener("click", () => ui.settingsPanel.classList.add("hidden"));
+  ui.settingsSave.addEventListener("click", saveSettings);
+  ui.resume.addEventListener("click", resumeGame);
+  ui.pauseSettingsButton.addEventListener("click", () => ui.settingsPanel.classList.remove("hidden"));
+  ui.restart.addEventListener("click", () => beginDeployment(false));
+  ui.returnMenu.addEventListener("click", returnToMenu);
+  ui.dialogueNext.addEventListener("click", advanceDialogue);
+  ui.replay.addEventListener("click", () => beginDeployment(false));
+  ui.completeMenu.addEventListener("click", returnToMenu);
+
+  canvas.addEventListener("click", () => {
+    if (missionActive && !paused && !dialogueActive && document.pointerLockElement !== canvas) {
+      void canvas.requestPointerLock?.();
+    }
+  });
+
+  window.addEventListener("keydown", (event) => {
+    const keys = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys ?? new Set<string>();
+    keys.add(event.code);
+    (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys = keys;
+
+    if (event.code === "Escape") {
+      if (missionActive && !dialogueActive && !paused) pauseGame();
+      return;
+    }
+    if (!missionActive || paused || dialogueActive) return;
+    if (event.code === "KeyE" && !event.repeat) {
+      event.preventDefault();
+      interact();
+    }
+    if (event.code === "Space" && !event.repeat && !crouching && jumpVelocity === 0 && camera) {
+      event.preventDefault();
+      jumpVelocity = 0.17;
+    }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    const keys = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys;
+    keys?.delete(event.code);
+  });
+
+  window.addEventListener("blur", () => {
+    (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys?.clear();
+    if (missionActive && !paused && !dialogueActive) pauseGame();
+  });
+}
+
+loadSettings();
+setupEvents();
+refreshContinueButton();
+ui.loading.classList.add("hidden");

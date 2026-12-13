@@ -10,7 +10,6 @@
   <body>
     <div id="app">
       <canvas id="game-canvas" aria-label="FRONTLINE 3D game scene"></canvas>
-
       <div id="vignette" aria-hidden="true"></div>
       <div id="loading-screen" class="screen screen-dark">
         <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div>
@@ -41,28 +40,12 @@
       <section id="settings-panel" class="modal hidden" aria-label="Settings">
         <div class="modal-card">
           <div class="modal-topline">
-            <div>
-              <div class="eyebrow">SYSTEM CONFIGURATION</div>
-              <h2>Settings</h2>
-            </div>
+            <div><div class="eyebrow">SYSTEM CONFIGURATION</div><h2>Settings</h2></div>
             <button id="settings-close" class="icon-button" aria-label="Close settings">×</button>
           </div>
-          <label class="setting-row">
-            <span>Mouse sensitivity</span>
-            <input id="sensitivity-slider" type="range" min="1800" max="7000" step="100" value="3800" />
-          </label>
-          <label class="setting-row">
-            <span>Master volume</span>
-            <input id="volume-slider" type="range" min="0" max="100" value="70" />
-          </label>
-          <label class="setting-row">
-            <span>Graphics quality</span>
-            <select id="quality-select" class="menu-select">
-              <option value="low">Low</option>
-              <option value="medium" selected>Medium</option>
-              <option value="high">High</option>
-            </select>
-          </label>
+          <label class="setting-row"><span>Mouse sensitivity</span><input id="sensitivity-slider" type="range" min="1800" max="7000" step="100" value="3800" /></label>
+          <label class="setting-row"><span>Master volume</span><input id="volume-slider" type="range" min="0" max="100" value="70" /></label>
+          <label class="setting-row"><span>Graphics quality</span><select id="quality-select" class="menu-select"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
           <label class="setting-check"><input id="subtitles-toggle" type="checkbox" checked /> <span>Show subtitles</span></label>
           <button id="settings-save" class="button button-primary">Save settings</button>
         </div>
@@ -70,8 +53,7 @@
 
       <section id="pause-panel" class="screen screen-overlay hidden">
         <div class="modal-card">
-          <div class="eyebrow">DEPLOYMENT PAUSED</div>
-          <h2>Paused</h2>
+          <div class="eyebrow">DEPLOYMENT PAUSED</div><h2>Paused</h2>
           <button id="resume-button" class="button button-primary">Resume</button>
           <button id="pause-settings-button" class="button button-secondary">Settings</button>
           <button id="restart-button" class="button button-quiet">Restart mission</button>
@@ -80,18 +62,15 @@
       </section>
 
       <section id="dialogue-panel" class="dialogue-panel hidden" aria-live="polite">
-        <div class="dialogue-tag">SQUAD COMMS</div>
-        <div id="dialogue-speaker" class="dialogue-speaker">Sgt. Hale</div>
+        <div class="dialogue-tag">SQUAD COMMS</div><div id="dialogue-speaker" class="dialogue-speaker">Sgt. Hale</div>
         <p id="dialogue-line" class="dialogue-line"></p>
         <button id="dialogue-next" class="button button-primary dialogue-next">Continue <span>›</span></button>
       </section>
 
       <section id="mission-complete" class="screen screen-overlay hidden">
         <div class="modal-card completion-card">
-          <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div>
-          <div class="complete-mark">✓</div>
-          <h2>Mission complete</h2>
-          <p>FIRST DEPLOYMENT</p>
+          <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div><div class="complete-mark">✓</div>
+          <h2>Mission complete</h2><p>FIRST DEPLOYMENT</p>
           <div class="completion-summary">Communications restored. Personnel accounted for. The team is ready for its next assignment.</div>
           <button id="replay-button" class="button button-primary">Replay prototype</button>
           <button id="complete-menu-button" class="button button-quiet">Main menu</button>
@@ -100,35 +79,17 @@
 
       <div id="hud" class="hud hidden">
         <div class="hud-top">
-          <div class="objective-card">
-            <div class="hud-kicker">CURRENT OBJECTIVE</div>
-            <div id="objective-text">Meet your team</div>
-            <div id="objective-subtext" class="objective-subtext">Report to Sgt. Hale in the staging area.</div>
-          </div>
-          <div class="compass-card">
-            <div class="hud-kicker">HEADING</div>
-            <div id="compass-value">N <span>000°</span></div>
-          </div>
+          <div class="objective-card"><div class="hud-kicker">CURRENT OBJECTIVE</div><div id="objective-text">Meet your team</div><div id="objective-subtext" class="objective-subtext">Report to Sgt. Hale in the staging area.</div></div>
+          <div class="compass-card"><div class="hud-kicker">HEADING</div><div id="compass-value">N <span>000°</span></div></div>
         </div>
-
         <div class="reticle" aria-hidden="true"><span></span></div>
         <div id="interaction-prompt" class="interaction-prompt hidden">E — INTERACT</div>
-
         <div class="hud-bottom">
-          <div class="status-card">
-            <div class="hud-kicker">STATUS</div>
-            <div class="status-line"><span class="status-dot"></span> OPERATIONAL</div>
-            <div class="status-meter"><span></span></div>
-          </div>
-          <div class="squad-card">
-            <div class="hud-kicker">SQUAD</div>
-            <div>HALE <span class="squad-state">CONNECTED</span></div>
-            <div>MAYA <span id="maya-state" class="squad-state">ON SITE</span></div>
-          </div>
+          <div class="status-card"><div class="hud-kicker">STATUS</div><div class="status-line"><span class="status-dot"></span> OPERATIONAL</div><div class="status-meter"><span></span></div></div>
+          <div class="squad-card"><div class="hud-kicker">SQUAD</div><div>HALE <span class="squad-state">CONNECTED</span></div><div>MAYA <span id="maya-state" class="squad-state">ON SITE</span></div></div>
         </div>
         <div class="control-hint">WASD MOVE <span>·</span> SHIFT SPRINT <span>·</span> CTRL CROUCH <span>·</span> E INTERACT <span>·</span> ESC PAUSE</div>
       </div>
-
       <div id="toast" class="toast hidden"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
