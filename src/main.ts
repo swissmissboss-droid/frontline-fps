@@ -94,9 +94,12 @@ let dialogueIndex = 0;
 let dialogueDone: (() => void) | null = null;
 let toastTimer = 0;
 let jumpVelocity = 0;
+let jumpHeight = 0;
 let crouching = false;
 let wasCrouching = false;
 let savedBaseY = 1.7;
+let playerCollider: Mesh | null = null;
+const pressedKeys = new Set<string>();
 
 const objectiveData = [
   ["Meet your team", "Report to Sgt. Hale in the staging area."],
@@ -587,16 +590,23 @@ function startEngineIfNeeded(): void {
   camera = new UniversalCamera("player-camera", new Vector3(0, 1.7, -35), scene);
   camera.setTarget(new Vector3(0, 1.7, -25));
   camera.attachControl(canvas, true);
-  camera.keysUp = [87];
-  camera.keysDown = [83];
-  camera.keysLeft = [65];
-  camera.keysRight = [68];
-  camera.speed = 0.2;
-  camera.inertia = 0.72;
+  // Mouse-look stays on Babylon's camera; keyboard movement is handled by
+  // our own window-level controller so it works even when the canvas loses focus.
+  camera.keysUp = [];
+  camera.keysDown = [];
+  camera.keysLeft = [];
+  camera.keysRight = [];
   camera.angularSensibility = settings.sensitivity;
-  camera.checkCollisions = true;
+  camera.checkCollisions = false;
   camera.applyGravity = false;
-  camera.ellipsoid = new Vector3(0.42, 0.86, 0.42);
+
+  playerCollider = MeshBuilder.CreateBox("player-collider", { width: 0.8, height: 1.8, depth: 0.8 }, scene);
+  playerCollider.position.set(0, 0.9, -35);
+  playerCollider.isPickable = false;
+  playerCollider.visibility = 0;
+  playerCollider.checkCollisions = true;
+  playerCollider.ellipsoid = new Vector3(0.4, 0.9, 0.4);
+  playerCollider.ellipsoidOffset = Vector3.Zero();
 
   buildWorld(scene);
   scene.onBeforeRenderObservable.add(() => updateFrame());
@@ -618,9 +628,12 @@ function resetPlayerForStage(stage: number): void {
     new Vector3(0, 1.7, 20)
   ];
   camera.position.copyFrom(spawns[stage] ?? spawns[0]);
+  playerCollider?.position.set(camera.position.x, 0.9, camera.position.z);
   camera.rotation.set(0, 0, 0);
   camera.setTarget(camera.position.add(new Vector3(0, 0, 10)));
   jumpVelocity = 0;
+  jumpHeight = 0;
+  pressedKeys.clear();
 }
 
 function beginDeployment(resume: boolean): void {
@@ -655,26 +668,49 @@ function beginDeployment(resume: boolean): void {
 }
 
 function updateFrame(): void {
-  if (!camera || !scene || !missionActive) return;
-  const keys = scene.getEngine().getInputElement();
-  void keys;
-  const keyboard = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys ?? new Set<string>();
-  const sprinting = keyboard.has("ShiftLeft") || keyboard.has("ShiftRight");
-  crouching = keyboard.has("ControlLeft") || keyboard.has("ControlRight");
-  camera.speed = crouching ? 0.105 : sprinting ? 0.39 : 0.2;
+  if (!camera || !scene || !missionActive || !playerCollider) return;
 
-  if (crouching !== wasCrouching) {
-    camera.position.y = crouching ? 1.18 : 1.7;
-    wasCrouching = crouching;
+  const dt = Math.min((engine?.getDeltaTime() ?? 16.67) / 1000, 0.05);
+  const sprinting = pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight");
+  crouching = pressedKeys.has("ControlLeft") || pressedKeys.has("ControlRight");
+  wasCrouching = crouching;
+
+  // Build a flat movement basis from the camera yaw, then apply it to an
+  // invisible collision capsule. This avoids relying on canvas keyboard focus.
+  const forward = camera.getDirection(Vector3.Forward());
+  forward.y = 0;
+  if (forward.lengthSquared() > 0.0001) forward.normalize();
+  const right = Vector3.Cross(Vector3.Up(), forward).normalize();
+  const movement = Vector3.Zero();
+
+  if (pressedKeys.has("KeyW")) movement.addInPlace(forward);
+  if (pressedKeys.has("KeyS")) movement.subtractInPlace(forward);
+  if (pressedKeys.has("KeyD")) movement.addInPlace(right);
+  if (pressedKeys.has("KeyA")) movement.subtractInPlace(right);
+
+  if (movement.lengthSquared() > 0.0001) {
+    movement.normalize();
+    const moveSpeed = crouching ? 2.0 : sprinting ? 6.2 : 3.8;
+    movement.scaleInPlace(moveSpeed * dt);
+    playerCollider.moveWithCollisions(movement);
   }
-  if (jumpVelocity !== 0) {
-    camera.position.y += jumpVelocity;
-    jumpVelocity -= 0.012;
-    if (camera.position.y <= (crouching ? 1.18 : 1.7)) {
-      camera.position.y = crouching ? 1.18 : 1.7;
+
+  // A small visual hop; the collision body remains grounded.
+  if (jumpVelocity !== 0 || jumpHeight > 0) {
+    jumpVelocity -= 11.5 * dt;
+    jumpHeight += jumpVelocity * dt;
+    if (jumpHeight <= 0) {
+      jumpHeight = 0;
       jumpVelocity = 0;
     }
   }
+
+  const eyeHeight = crouching ? 1.2 : 1.65;
+  camera.position.set(
+    playerCollider.position.x,
+    playerCollider.position.y - 0.9 + eyeHeight + jumpHeight,
+    playerCollider.position.z
+  );
 
   const direction = camera.getDirection(Vector3.Forward());
   const heading = (Math.atan2(direction.x, direction.z) * 180 / Math.PI + 360) % 360;
@@ -698,6 +734,7 @@ function updateFrame(): void {
 function pauseGame(): void {
   if (!missionActive || dialogueActive || paused) return;
   paused = true;
+  pressedKeys.clear();
   camera?.detachControl();
   ui.pause.classList.remove("hidden");
   ui.prompt.classList.add("hidden");
@@ -750,9 +787,12 @@ function setupEvents(): void {
   });
 
   window.addEventListener("keydown", (event) => {
-    const keys = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys ?? new Set<string>();
-    keys.add(event.code);
-    (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys = keys;
+    if (missionActive && !paused && !dialogueActive) {
+      pressedKeys.add(event.code);
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "Space", "ControlLeft", "ControlRight"].includes(event.code)) {
+        event.preventDefault();
+      }
+    }
 
     if (event.code === "Escape") {
       if (missionActive && !dialogueActive && !paused) pauseGame();
@@ -763,19 +803,18 @@ function setupEvents(): void {
       event.preventDefault();
       interact();
     }
-    if (event.code === "Space" && !event.repeat && !crouching && jumpVelocity === 0 && camera) {
+    if (event.code === "Space" && !event.repeat && !crouching && jumpVelocity === 0 && jumpHeight === 0) {
       event.preventDefault();
-      jumpVelocity = 0.17;
+      jumpVelocity = 4.2;
     }
   });
 
   window.addEventListener("keyup", (event) => {
-    const keys = (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys;
-    keys?.delete(event.code);
+    pressedKeys.delete(event.code);
   });
 
   window.addEventListener("blur", () => {
-    (window as Window & { __frontlineKeys?: Set<string> }).__frontlineKeys?.clear();
+    pressedKeys.clear();
     if (missionActive && !paused && !dialogueActive) pauseGame();
   });
 }
