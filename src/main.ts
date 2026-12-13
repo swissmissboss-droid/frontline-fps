@@ -429,7 +429,7 @@ function buildWorld(sceneRef: BABYLON.Scene): void {
       label: "E — Talk to Sgt. Hale",
       position: new BABYLON.Vector3(-5, 1.3, -21),
       enabled: () => currentStage === 0,
-      interact: () => showDialogue("Sgt. Hale", [
+      interact: () => openDialogue("Sgt. Hale", [
         "You're the last member of the response team. Welcome to the outpost.",
         "The communications system dropped out a few minutes ago. We have a technician looking into it.",
         "Check the terminal outside Operations. I'll stay here and keep the team organized."
@@ -440,7 +440,7 @@ function buildWorld(sceneRef: BABYLON.Scene): void {
       label: "E — Inspect communications terminal",
       position: new BABYLON.Vector3(-19, 1.2, 10.5),
       enabled: () => currentStage === 1,
-      interact: () => showDialogue("Communications Console", [
+      interact: () => openDialogue("Communications Console", [
         "LOCAL STATUS: LINK UNAVAILABLE.",
         "A diagnostic log shows that the facility's backup power system has entered a fault state.",
         "The terminal restores the local network. The yard lights switch to emergency mode."
@@ -454,7 +454,7 @@ function buildWorld(sceneRef: BABYLON.Scene): void {
       label: "E — Talk to Maya",
       position: new BABYLON.Vector3(22, 1.3, 9),
       enabled: () => currentStage === 2,
-      interact: () => showDialogue("Maya", [
+      interact: () => openDialogue("Maya", [
         "That did it. The local network is back online.",
         "I checked the service bay and confirmed everyone here is accounted for.",
         "Hale is waiting at the rendezvous point. Let's regroup."
