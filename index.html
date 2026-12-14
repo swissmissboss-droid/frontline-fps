@@ -552,7 +552,10 @@
         // reflection-heavy pond material created visible repeating bands.
         const riverWaterMat = new BABYLON.PBRMaterial('clear-river-water', scene);
         riverWaterMat.albedoColor = new BABYLON.Color3(0.48, 0.66, 0.67);
-        riverWaterMat.bumpTexture = makeWaterNormalTexture();
+        const riverFlowNormal = makeWaterNormalTexture();
+        riverFlowNormal.uScale = 3.7;
+        riverFlowNormal.vScale = 0.65;
+        riverWaterMat.bumpTexture = riverFlowNormal;
         riverWaterMat.bumpHeight = 0.018;
         riverWaterMat.roughness = 0.24;
         riverWaterMat.metallic = 0;
@@ -1466,6 +1469,9 @@
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
+          // Slowly scroll the fine normal map downstream to suggest a gentle current.
+          riverFlowNormal.uOffset = (riverFlowNormal.uOffset + dt * 0.018) % 1;
+          riverFlowNormal.vOffset = (riverFlowNormal.vOffset + dt * 0.0025) % 1;
           skybox.position.copyFrom(camera.position);
           cloudRoot.position.x = camera.position.x * 0.88;
           cloudRoot.position.z = camera.position.z * 0.88;
