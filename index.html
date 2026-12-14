@@ -2199,6 +2199,7 @@ class FrontlineGame {
     this.sound = new SoundEngine();
 
     // Runtime state
+    this.runtimeFaulted = false;
     this.isPlaying = false;
     this.isPaused = false;
     this.isPuzzleOpen = false;
@@ -2306,10 +2307,22 @@ class FrontlineGame {
       this.engine.resize();
     });
 
+    window.addEventListener('error', (event) => {
+      this.reportRuntimeError('Browser runtime', event.error || event.message);
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      this.reportRuntimeError('Async runtime', event.reason);
+    });
+
     this.engine.runRenderLoop(() => {
-      const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
-      this.update(dt);
-      this.scene.render();
+      if (this.runtimeFaulted) return;
+      try {
+        const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
+        this.update(dt);
+        this.scene.render();
+      } catch (error) {
+        this.reportRuntimeError('Game loop', error);
+      }
     });
   }
 
@@ -2815,7 +2828,9 @@ class FrontlineGame {
     mesh.position.set(pos.x, pos.y, pos.z);
     if (options.rotY) mesh.rotation.y = options.rotY;
     mesh.material = mat;
-    mesh.checkCollisions = options.collide !== false;
+    // Only physical blockers and walkable floor/deck pieces enter the collision solver.
+    // Decorative boxes, signs, roof trim, and screens should not slow player movement.
+    mesh.checkCollisions = options.collide === true || options.npcBlock === true || /(?:floor|pad|deck)$/i.test(name);
     mesh.receiveShadows = true;
     this.missionMeshes.push(mesh);
 
@@ -3605,6 +3620,14 @@ class FrontlineGame {
   // MISSION PROGRESSION, SCRIPTED EVENTS & INTERACTIONS
   // --------------------------------------------------------------------------
   startMission(fromCheckpoint = false, explicitMissionId = null) {
+    this.clearInputState();
+    this.verticalVel = 0;
+    this.isGrounded = true;
+    this.isCrouching = false;
+    this.currentEllipsoidY = this.standingEllipsoidY;
+    this.currentEyeOffset = this.standingEyeOffset;
+    this.footstepTimer = 0;
+
     this.sound.init(this.saveManager.data.settings.volume);
     this.sound.stopEmergencyTheme();
 
@@ -4770,14 +4793,61 @@ class FrontlineGame {
   // --------------------------------------------------------------------------
   // INPUT & MENU EVENT BINDINGS
   // --------------------------------------------------------------------------
+  clearInputState() {
+    this.keys = Object.create(null);
+    this.isFiring = false;
+    this.isADS = false;
+  }
+
+  reportRuntimeError(phase, error) {
+    if (this.runtimeFaulted) return;
+    this.runtimeFaulted = true;
+    this.isPlaying = false;
+    this.isPaused = true;
+    this.clearInputState();
+    this.exitPointerLockSafe();
+
+    const detail = error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : String(error);
+    console.error(`FRONTLINE ${phase} error:`, error);
+
+    let panel = document.getElementById('runtimeErrorOverlay');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'runtimeErrorOverlay';
+      panel.style.cssText = 'position:fixed;z-index:10000;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,8,12,.94);color:#e6edf3;font:14px/1.55 Inter,system-ui,sans-serif;';
+      const card = document.createElement('div');
+      card.style.cssText = 'width:min(640px,100%);padding:26px;background:#111822;border:1px solid rgba(224,79,71,.7);border-radius:8px;box-shadow:0 20px 70px rgba(0,0,0,.55);';
+      const heading = document.createElement('h2');
+      heading.textContent = 'FRONTLINE encountered an error';
+      heading.style.cssText = 'margin:0 0 12px;color:#e6edf3;font-size:20px;';
+      const message = document.createElement('pre');
+      message.dataset.errorMessage = 'true';
+      message.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;color:#f0b7b3;font:12px/1.5 ui-monospace,monospace;margin:0 0 18px;';
+      const reload = document.createElement('button');
+      reload.type = 'button';
+      reload.textContent = 'Reload game';
+      reload.style.cssText = 'padding:10px 16px;border:0;border-radius:4px;background:#e69d35;color:#111822;font-weight:700;cursor:pointer;';
+      reload.addEventListener('click', () => window.location.reload());
+      card.append(heading, message, reload);
+      panel.appendChild(card);
+      document.body.appendChild(panel);
+    }
+    const message = panel.querySelector('[data-error-message]');
+    message.textContent = `${phase}: ${detail}\n\nThe game has been paused to prevent further errors. Reload to try again.`;
+  }
+
   requestPointerLock() {
     if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
       try {
         const res = this.canvas.requestPointerLock();
         if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
+          res.catch(() => this.showToast('Mouse capture was blocked. Click inside the game to try again.'));
         }
-      } catch (e) {}
+      } catch (e) {
+        this.showToast('Mouse capture failed. Click inside the game to try again.');
+      }
     }
   }
 
@@ -4832,8 +4902,7 @@ class FrontlineGame {
 
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== this.canvas) {
-        this.isFiring = false;
-        this.isADS = false;
+        this.clearInputState();
       }
       if (
         document.pointerLockElement !== this.canvas &&
@@ -4849,6 +4918,8 @@ class FrontlineGame {
     // Keyboard Controls
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
+      if (e.repeat) return;
+      if (this.isPlaying && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
 
       if (e.code === 'Tab' && this.isPlaying && !this.isPaused && !this.isPuzzleOpen) {
         e.preventDefault();
@@ -4880,6 +4951,17 @@ class FrontlineGame {
 
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
+    });
+
+    const pauseForLostFocus = () => {
+      this.clearInputState();
+      if (this.isPlaying && !this.isPaused && !this.isPuzzleOpen && !this.isBriefingOpen) {
+        this.togglePause(true);
+      }
+    };
+    window.addEventListener('blur', pauseForLostFocus);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseForLostFocus();
     });
 
     // Mission Selection
@@ -5035,6 +5117,7 @@ class FrontlineGame {
 
   togglePause(pauseState) {
     this.isPaused = pauseState;
+    if (pauseState) this.clearInputState();
     const menu = document.getElementById('pauseMenu');
     if (pauseState) {
       menu.classList.remove('hidden');
@@ -5060,6 +5143,7 @@ class FrontlineGame {
   }
 
   returnToMainMenu() {
+    this.clearInputState();
     this.isPlaying = false;
     this.isPaused = false;
     this.isPuzzleOpen = false;
