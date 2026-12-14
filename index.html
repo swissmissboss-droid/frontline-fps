@@ -164,7 +164,7 @@
         skyMaterial.mieCoefficient = 0.0045;
         skyMaterial.mieDirectionalG = 0.82;
         skyMaterial.useSunPosition = true;
-        skyMaterial.sunPosition = sun.position.normalize().scale(500);
+        skyMaterial.sunPosition = sun.position.clone().normalize().scale(500);
 
         const skybox = BABYLON.MeshBuilder.CreateBox('atmospheric-skybox', { size: 1000 }, scene);
         skybox.material = skyMaterial;
