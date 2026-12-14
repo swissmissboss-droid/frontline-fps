@@ -106,6 +106,7 @@ let playerPitch = 0;
 let lastCompassText = "";
 let lastPromptText = "";
 let interactionRefreshTimer = 0;
+let runtimeFaultReported = false;
 const collisionRects: CollisionRect[] = [];
 const treeBlockers: Array<{ x: number; z: number; radius: number }> = [];
 const pressedKeys = new Set<string>();
@@ -175,6 +176,18 @@ function showToast(message: string): void {
   ui.toast.classList.remove("hidden");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => ui.toast.classList.add("hidden"), 2600);
+}
+
+function reportRuntimeFault(stage: string, error: unknown): void {
+  if (runtimeFaultReported) return;
+  runtimeFaultReported = true;
+  missionActive = false;
+  paused = true;
+  pressedKeys.clear();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  console.error(`FRONTLINE ${stage} error:`, error);
+  showToast(`FRONTLINE ${stage} error: ${detail}`);
 }
 
 function addCollisionRect(centerX: number, centerZ: number, width: number, depth: number, padding = 0.7): void {
@@ -614,8 +627,7 @@ function finishMission(): void {
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = new Color3(0.48, 0.55, 0.57);
   scene.fogDensity = 0.0022;
-  scene.collisionsEnabled = true;
-  scene.gravity = new Vector3(0, -0.2, 0);
+  // The player controller uses simple 2D blockers; Babylon's collision system is not needed.
 
   const ambient = new HemisphericLight("ambient-light", new Vector3(0, 1, 0), scene);
   ambient.intensity = 0.82;
@@ -645,9 +657,21 @@ function finishMission(): void {
   // Movement uses lightweight, predictable 2D blockers instead of the engine's
   // recursive mesh-collision solver. This keeps input responsive under pointer lock.
   buildWorld(scene);
-  scene.onBeforeRenderObservable.add(() => updateFrame());
+  // Update the player before rendering, rather than mutating the camera from a
+  // scene pre-render observer. Keep the render loop alive if an update throws.
   engine.runRenderLoop(() => {
-    if (scene) scene.render();
+    const activeScene = scene;
+    if (!activeScene) return;
+    try {
+      updateFrame();
+    } catch (error) {
+      reportRuntimeFault("movement update", error);
+    }
+    try {
+      activeScene.render();
+    } catch (error) {
+      reportRuntimeFault("scene render", error);
+    }
   });
   window.addEventListener("resize", () => engine?.resize());
   const scale = settings.quality === "low" ? 1.7 : settings.quality === "high" ? 1 : 1.25;
@@ -676,6 +700,7 @@ function resetPlayerForStage(stage: number): void {
   lastCompassText = "";
   lastPromptText = "";
 }function beginDeployment(resume: boolean): void {
+  runtimeFaultReported = false;
   difficulty = ui.difficulty.value as Difficulty;
   if (resume) {
     const saved = loadSavedGame();
@@ -804,6 +829,12 @@ function resetPlayerForStage(stage: number): void {
 }
 
 function setupEvents(): void {
+  window.addEventListener("error", (event) => {
+    reportRuntimeFault("browser runtime", event.error ?? event.message);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    reportRuntimeFault("async runtime", event.reason);
+  });
   ui.start.addEventListener("click", () => beginDeployment(false));
   ui.continue.addEventListener("click", () => beginDeployment(true));
   ui.settingsButton.addEventListener("click", () => ui.settingsPanel.classList.remove("hidden"));
