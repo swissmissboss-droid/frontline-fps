@@ -530,18 +530,18 @@
         puddleWaterMaterial.bumpTexture = makeWaterNormalTexture();
         // A shallow puddle should reveal its muddy, stony bottom instead of
         // reading as an opaque dark-green pond.
-        puddleWaterMaterial.alpha = 0.72;
+        puddleWaterMaterial.alpha = 0.42;
         puddleWaterMaterial.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
-        puddleWaterMaterial.windForce = 0.10;
-        puddleWaterMaterial.waveHeight = 0.012;
-        puddleWaterMaterial.bumpHeight = 0.075;
+        puddleWaterMaterial.windForce = 0.065;
+        puddleWaterMaterial.waveHeight = 0.008;
+        puddleWaterMaterial.bumpHeight = 0.055;
         puddleWaterMaterial.windDirection = new BABYLON.Vector2(0.34, 0.19);
-        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.16, 0.27, 0.29);
-        puddleWaterMaterial.colorBlendFactor = 0.075;
-        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.20, 0.30, 0.31);
-        puddleWaterMaterial.colorBlendFactor2 = 0.08;
-        puddleWaterMaterial.waveLength = 0.34;
-        puddleWaterMaterial.waveSpeed = 0.13;
+        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.12, 0.23, 0.23);
+        puddleWaterMaterial.colorBlendFactor = 0.035;
+        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.16, 0.25, 0.25);
+        puddleWaterMaterial.colorBlendFactor2 = 0.04;
+        puddleWaterMaterial.waveLength = 0.48;
+        puddleWaterMaterial.waveSpeed = 0.10;
         puddleWaterMaterial.bumpSuperimpose = true;
         puddleWaterMaterial.bumpAffectsReflection = true;
         puddleWaterMaterial.fresnelSeparate = true;
@@ -630,7 +630,7 @@
           const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
           const distance = Math.hypot(px, pz);
           const basinBlend = 1 - smoothStep(0.88, 1.45, distance);
-          const basinFloor = PUDDLE.level - 0.215 + 0.185 * distance * distance;
+          const basinFloor = PUDDLE.level - 0.105 + 0.095 * distance * distance;
           return raw * (1 - basinBlend) + basinFloor * basinBlend;
         }
         function heightAtWorld(x, z) {
@@ -865,7 +865,11 @@
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
-          const topSegments = 3;
+          const isPuddleChunk = chunkX === Math.floor(PUDDLE.x / CHUNK_SIZE)
+            && chunkZ === Math.floor(PUDDLE.z / CHUNK_SIZE);
+          // More subdivisions around the pond let its shoreline cutout follow
+          // the organic water shape instead of leaving square grass patches.
+          const topSegments = isPuddleChunk ? 10 : 3;
           const bladeSegments = 3;
 
           function addSide(ax, az, ah, bx, bz, bh, baseY) {
@@ -932,6 +936,11 @@
               const row = topSegments + 1;
               for (let z = 0; z < topSegments; z++) {
                 for (let x = 0; x < topSegments; x++) {
+                  const centerWorldX = tileX + (x + 0.5) / topSegments;
+                  const centerWorldZ = tileZ + (z + 0.5) / topSegments;
+                  // Remove the grassy ground surface inside the pond. The
+                  // separate mud-and-pebble basin is the only floor below water.
+                  if (isPuddleChunk && isInsidePuddle(centerWorldX, centerWorldZ, -0.045)) continue;
                   const a = topStart + z * row + x;
                   const b = a + 1;
                   const c = a + row;
@@ -1017,8 +1026,8 @@
           chunks.set(key, { terrain, ground, grass, puddle, puddleBed, chunkX, chunkZ });
           addChunkToWaterReflection(terrain, chunkX, chunkZ);
           addChunkToWaterReflection(ground, chunkX, chunkZ);
-          addChunkToWaterReflection(grass, chunkX, chunkZ);
-          if (puddleBed) addChunkToWaterReflection(puddleBed, chunkX, chunkZ);
+          // Do not reflect the grass-blade mesh or the basin floor into the
+          // shallow water; those reflections were appearing as dark patches.
         }
 
         function disposeChunk(key) {
