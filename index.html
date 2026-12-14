@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Grass Study — 1 × 1 m</title>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101713; color: #edf2e9; }
+    #renderCanvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    .topbar {
+      position: fixed; z-index: 5; top: 18px; left: 18px; right: 18px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+      pointer-events: none;
+    }
+    .panel {
+      pointer-events: auto; padding: 14px 17px; border: 1px solid rgba(220,236,210,.16);
+      border-radius: 10px; background: rgba(13,20,15,.78); backdrop-filter: blur(12px);
+      box-shadow: 0 10px 35px rgba(0,0,0,.24);
+    }
+    h1 { margin: 0 0 5px; font-size: 15px; letter-spacing: .12em; font-weight: 750; }
+    .sub { color: #aab8a5; font-size: 12px; }
+    .measure { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #d5e5c8; white-space: nowrap; }
+    .help {
+      position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%);
+      padding: 10px 15px; border-radius: 8px; border: 1px solid rgba(220,236,210,.14);
+      background: rgba(13,20,15,.76); color: #b9c5b3; font-size: 12px;
+      white-space: nowrap; backdrop-filter: blur(10px); pointer-events: none;
+    }
+    #error {
+      display: none; position: fixed; inset: 0; z-index: 20; padding: 28px;
+      align-items: center; justify-content: center; background: #101713;
+    }
+    #errorBox { max-width: 620px; border: 1px solid #a45b4d; border-radius: 10px; padding: 24px; background: #1c211c; }
+    #errorBox h2 { margin: 0 0 10px; font-size: 18px; }
+    #errorText { color: #e6aaa0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, monospace; }
+    @media (max-width: 600px) {
+      .topbar { top: 10px; left: 10px; right: 10px; }
+      .panel { padding: 11px 12px; }
+      h1 { font-size: 12px; }
+      .sub { font-size: 10px; }
+      .measure { font-size: 11px; }
+      .help { bottom: 10px; font-size: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="renderCanvas" aria-label="Interactive three-dimensional one metre grass patch"></canvas>
+  <header class="topbar">
+    <div class="panel">
+      <h1>GRASS STUDY / 001</h1>
+      <div class="sub">Procedural close-up · natural blade geometry</div>
+    </div>
+    <div class="panel measure">1.00 m × 1.00 m</div>
+  </header>
+  <div class="help">DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM&nbsp; · &nbsp;RIGHT-DRAG TO PAN</div>
+  <div id="error"><div id="errorBox"><h2>Could not create the grass preview</h2><div id="errorText"></div></div></div>
+  <script>
+    (function () {
+      const errorPanel = document.getElementById('error');
+      const errorText = document.getElementById('errorText');
+      function showError(error) {
+        errorText.textContent = error && error.message ? error.message : String(error);
+        errorPanel.style.display = 'flex';
+        console.error(error);
+      }
+
+      try {
+        if (!window.BABYLON) throw new Error('Babylon.js did not load. Check your internet connection and reload.');
+
+        const canvas = document.getElementById('renderCanvas');
+        const engine = new BABYLON.Engine(canvas, true, {
+          preserveDrawingBuffer: false,
+          stencil: true,
+          adaptToDeviceRatio: true,
+          powerPreference: 'high-performance'
+        });
+        const scene = new BABYLON.Scene(engine);
+        scene.clearColor = new BABYLON.Color4(0.39, 0.46, 0.39, 1);
+        scene.ambientColor = new BABYLON.Color3(0.22, 0.24, 0.20);
+
+        const camera = new BABYLON.ArcRotateCamera(
+          'inspection-camera', -Math.PI / 2.45, 1.12, 2.35,
+          new BABYLON.Vector3(0, 0.065, 0), scene
+        );
+        camera.lowerRadiusLimit = 1.12;
+        camera.upperRadiusLimit = 5.5;
+        camera.lowerBetaLimit = 0.28;
+        camera.upperBetaLimit = 1.48;
+        camera.wheelDeltaPercentage = 0.012;
+        camera.panningSensibility = 75;
+        camera.attachControl(canvas, true);
+
+        const hemi = new BABYLON.HemisphericLight('soft-sky', new BABYLON.Vector3(0.1, 1, 0.15), scene);
+        hemi.intensity = 0.78;
+        hemi.diffuse = new BABYLON.Color3(0.79, 0.85, 0.72);
+        hemi.groundColor = new BABYLON.Color3(0.20, 0.24, 0.15);
+
+        const sun = new BABYLON.DirectionalLight('late-afternoon-sun', new BABYLON.Vector3(-0.55, -1.0, 0.38), scene);
+        sun.position = new BABYLON.Vector3(2.5, 4.0, -2.0);
+        sun.intensity = 2.15;
+        sun.diffuse = new BABYLON.Color3(1.0, 0.91, 0.74);
+
+        function makeGroundTexture() {
+          const size = 512;
+          const texture = new BABYLON.DynamicTexture('soil-grain', { width: size, height: size }, scene, false);
+          const ctx = texture.getContext();
+          ctx.fillStyle = '#293820';
+          ctx.fillRect(0, 0, size, size);
+
+          let seed = 481516;
+          function rand() {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed / 4294967296;
+          }
+
+          for (let i = 0; i < 46000; i++) {
+            const x = rand() * size;
+            const y = rand() * size;
+            const r = 0.35 + rand() * 2.3;
+            const v = Math.floor(28 + rand() * 46);
+            ctx.fillStyle = rand() > 0.53
+              ? 'rgba(' + (v + 12) + ',' + (v + 28) + ',' + (v - 5) + ',' + (0.08 + rand() * 0.2) + ')'
+              : 'rgba(' + (v + 25) + ',' + (v + 10) + ',' + (v - 3) + ',' + (0.05 + rand() * 0.14) + ')';
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (let i = 0; i < 180; i++) {
+            const x = rand() * size;
+            const y = rand() * size;
+            const r = 2 + rand() * 9;
+            ctx.fillStyle = 'rgba(12,22,10,' + (0.08 + rand() * 0.12) + ')';
+            ctx.beginPath();
+            ctx.ellipse(x, y, r * 1.6, r, rand() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          texture.update(false);
+          texture.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
+          texture.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+          return texture;
+        }
+
+        const soilTexture = makeGroundTexture();
+        const soilMat = new BABYLON.PBRMaterial('earth-and-root-mat', scene);
+        soilMat.albedoTexture = soilTexture;
+        soilMat.albedoColor = new BABYLON.Color3(0.82, 0.88, 0.74);
+        soilMat.roughness = 1;
+        soilMat.metallic = 0;
+
+        const soilBlock = BABYLON.MeshBuilder.CreateBox('one-metre-soil-cutaway', {
+          width: 1, height: 0.075, depth: 1
+        }, scene);
+        soilBlock.position.y = -0.045;
+        soilBlock.material = soilMat;
+        soilBlock.receiveShadows = true;
+        soilBlock.isPickable = false;
+
+        const ground = BABYLON.MeshBuilder.CreateGround('dark-understory', {
+          width: 1, height: 1, subdivisions: 12
+        }, scene);
+        ground.position.y = -0.006;
+        ground.material = soilMat;
+        ground.receiveShadows = true;
+        ground.isPickable = false;
+
+        // One combined mesh keeps thousands of individual leaves inexpensive to render.
+        const positions = [];
+        const indices = [];
+        const colors = [];
+        const segments = 5;
+        let randomSeed = 20260317;
+        function random() {
+          randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
+          return randomSeed / 4294967296;
+        }
+        function choose(min, max) { return min + (max - min) * random(); }
+
+        const palette = [
+          [0.055, 0.17, 0.060],
+          [0.075, 0.23, 0.075],
+          [0.105, 0.29, 0.085],
+          [0.15, 0.35, 0.105],
+          [0.20, 0.39, 0.12],
+          [0.27, 0.43, 0.15],
+          [0.34, 0.46, 0.17],
+          [0.41, 0.47, 0.19]
+        ];
+
+        function addBlade(baseX, baseZ, height, width, yaw, leanX, leanZ, baseColor, dryness) {
+          const first = positions.length / 3;
+          const sideX = Math.cos(yaw);
+          const sideZ = -Math.sin(yaw);
+          const variation = choose(0.84, 1.13);
+
+          for (let i = 0; i <= segments; i++) {
+            const t = i / segments;
+            const curve = t * t;
+            const sway = Math.sin(t * Math.PI) * 0.0035;
+            const cx = baseX + leanX * curve + leanZ * sway;
+            const cz = baseZ + leanZ * curve - leanX * sway;
+            const y = 0.002 + height * t;
+            const taper = Math.pow(1 - t, 0.78);
+            const half = Math.max(0.00045, width * taper * 0.5);
+            const leftX = cx - sideX * half;
+            const leftZ = cz - sideZ * half;
+            const rightX = cx + sideX * half;
+            const rightZ = cz + sideZ * half;
+
+            positions.push(leftX, y, leftZ, rightX, y, rightZ);
+
+            const rootShade = 0.68 + 0.32 * t;
+            const tipShade = 0.92 + 0.12 * t;
+            for (let side = 0; side < 2; side++) {
+              const edgeShade = side === 0 ? 0.96 : 1.035;
+              const factor = rootShade * tipShade * variation * edgeShade;
+              const dryMix = dryness;
+              const red = baseColor[0] * factor * (1 - dryMix) + 0.39 * dryMix;
+              const green = baseColor[1] * factor * (1 - dryMix) + 0.31 * dryMix;
+              const blue = baseColor[2] * factor * (1 - dryMix) + 0.12 * dryMix;
+              colors.push(red, green, blue, 1);
+            }
+
+            if (i < segments) {
+              const a = first + i * 2;
+              const b = a + 1;
+              const c = a + 2;
+              const d = a + 3;
+              indices.push(a, b, c, b, d, c);
+            }
+          }
+        }
+
+        // Dense irregular tufts: overlapping blades, varied widths, lengths and directions.
+        const tuftCount = 510;
+        for (let tuft = 0; tuft < tuftCount; tuft++) {
+          const centerX = choose(-0.476, 0.476);
+          const centerZ = choose(-0.476, 0.476);
+          const bladesInTuft = 3 + Math.floor(random() * 3);
+
+          for (let blade = 0; blade < bladesInTuft; blade++) {
+            const x = centerX + choose(-0.012, 0.012);
+            const z = centerZ + choose(-0.012, 0.012);
+            const height = choose(0.075, 0.145);
+            const width = choose(0.0022, 0.0052);
+            const yaw = choose(0, Math.PI * 2);
+            const leanAngle = choose(0, Math.PI * 2);
+            const leanAmount = choose(0.008, 0.037);
+            const leanX = Math.cos(leanAngle) * leanAmount;
+            const leanZ = Math.sin(leanAngle) * leanAmount;
+            const baseColor = palette[Math.floor(random() * palette.length)];
+            const dryness = random() < 0.018 ? choose(0.35, 0.72) : 0;
+            addBlade(x, z, height, width, yaw, leanX, leanZ, baseColor, dryness);
+          }
+        }
+
+        const grassMesh = new BABYLON.Mesh('individual-grass-blades-combined', scene);
+        const vertexData = new BABYLON.VertexData();
+        const normals = [];
+        BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+        vertexData.positions = positions;
+        vertexData.indices = indices;
+        vertexData.normals = normals;
+        vertexData.colors = colors;
+        vertexData.applyToMesh(grassMesh, false);
+
+        const grassMat = new BABYLON.PBRMaterial('living-grass-blades', scene);
+        grassMat.albedoColor = BABYLON.Color3.White();
+        grassMat.roughness = 0.92;
+        grassMat.metallic = 0;
+        grassMat.useVertexColors = true;
+        grassMat.backFaceCulling = false;
+        grassMat.twoSidedLighting = true;
+        grassMesh.material = grassMat;
+        grassMesh.receiveShadows = true;
+        grassMesh.isPickable = false;
+
+        const shadowGenerator = new BABYLON.ShadowGenerator(1024, sun);
+        shadowGenerator.useBlurExponentialShadowMap = true;
+        shadowGenerator.blurKernel = 12;
+        shadowGenerator.addShadowCaster(grassMesh);
+        shadowGenerator.addShadowCaster(soilBlock);
+        ground.receiveShadows = true;
+
+        // Very subtle ambient fill prevents the lower blades from becoming black.
+        scene.imageProcessingConfiguration.toneMappingEnabled = true;
+        scene.imageProcessingConfiguration.exposure = 1.05;
+        scene.imageProcessingConfiguration.contrast = 1.12;
+
+        engine.runRenderLoop(function () { scene.render(); });
+        window.addEventListener('resize', function () { engine.resize(); });
+      } catch (error) {
+        showError(error);
+      }
+    })();
+  </script>
+</body>
+</html>
