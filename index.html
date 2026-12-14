@@ -124,10 +124,10 @@
           powerPreference: 'high-performance'
         });
         const scene = new BABYLON.Scene(engine);
-        scene.clearColor = new BABYLON.Color4(0.57, 0.68, 0.53, 1);
+        scene.clearColor = new BABYLON.Color4(0.36, 0.58, 0.82, 1);
         scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-        scene.fogDensity = 0.0025;
-        scene.fogColor = new BABYLON.Color3(0.57, 0.68, 0.53);
+        scene.fogDensity = 0.0018;
+        scene.fogColor = new BABYLON.Color3(0.68, 0.80, 0.87);
         scene.ambientColor = new BABYLON.Color3(0.28, 0.31, 0.23);
 
         const camera = new BABYLON.UniversalCamera('player', new BABYLON.Vector3(0.5, 2, 0.5), scene);
@@ -151,51 +151,36 @@
         sun.intensity = 1.45;
         sun.diffuse = new BABYLON.Color3(1, 0.94, 0.81);
 
-        // Analytic daylight atmosphere: Rayleigh blue scattering, Mie haze,
-        // and a real directional solar disc/halo from Babylon's SkyMaterial.
-        if (!BABYLON.SkyMaterial) {
-          throw new Error('The Babylon.js sky material did not load. Check your connection and reload.');
-        }
-        const skyMaterial = new BABYLON.SkyMaterial('daylight-atmosphere', scene);
-        skyMaterial.backFaceCulling = false;
-        skyMaterial.turbidity = 2.25;
-        skyMaterial.luminance = 1.0;
-        skyMaterial.rayleigh = 1.85;
-        skyMaterial.mieCoefficient = 0.0045;
-        skyMaterial.mieDirectionalG = 0.82;
-        skyMaterial.useSunPosition = true;
-        skyMaterial.sunPosition = sun.position.clone().normalize().scale(500);
-
-        const skybox = BABYLON.MeshBuilder.CreateBox('atmospheric-skybox', { size: 1000 }, scene);
-        skybox.material = skyMaterial;
-        skybox.infiniteDistance = true;
-        skybox.isPickable = false;
-        skybox.applyFog = false;
-
-        function makeCloudTexture() {
-          const width = 1024;
-          const height = 512;
-          const texture = new BABYLON.DynamicTexture('soft-cumulus-cloud-map', { width, height }, scene, false);
+        // A directly textured sky dome: unlike the analytical material, this
+        // guarantees a strong blue upper sky and a pale blue atmospheric horizon.
+        function makeDaylightSkyTexture() {
+          const width = 1536;
+          const height = 768;
+          const texture = new BABYLON.DynamicTexture('clear-blue-daylight-sky', { width, height }, scene, false);
           const ctx = texture.getContext();
           const image = ctx.createImageData(width, height);
 
-          function hash(x, y) {
-            let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
+          function hash(x, y, periodX) {
+            const wrappedX = ((x % periodX) + periodX) % periodX;
+            let n = Math.imul(wrappedX, 374761393) + Math.imul(y | 0, 668265263);
             n = Math.imul(n ^ (n >>> 13), 1274126177);
             n ^= n >>> 16;
             return (n >>> 0) / 4294967295;
           }
-          function valueNoise(x, y) {
+          function noise(u, v, scaleX, scaleY) {
+            const px = Math.max(2, Math.round(scaleX));
+            const x = u * px;
+            const y = v * scaleY;
             const ix = Math.floor(x);
             const iy = Math.floor(y);
             const fx0 = x - ix;
             const fy0 = y - iy;
             const fx = fx0 * fx0 * (3 - 2 * fx0);
             const fy = fy0 * fy0 * (3 - 2 * fy0);
-            const a = hash(ix, iy);
-            const b = hash(ix + 1, iy);
-            const c = hash(ix, iy + 1);
-            const d = hash(ix + 1, iy + 1);
+            const a = hash(ix, iy, px);
+            const b = hash(ix + 1, iy, px);
+            const c = hash(ix, iy + 1, px);
+            const d = hash(ix + 1, iy + 1, px);
             const top = a + (b - a) * fx;
             const bottom = c + (d - c) * fx;
             return top + (bottom - top) * fy;
@@ -204,56 +189,99 @@
             const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
             return t * t * (3 - 2 * t);
           }
+          const stops = [
+            [0.00, [48, 112, 190]],
+            [0.20, [65, 139, 207]],
+            [0.42, [99, 169, 220]],
+            [0.62, [157, 199, 225]],
+            [0.80, [202, 219, 226]],
+            [1.00, [221, 225, 219]]
+          ];
+          function skyColor(v) {
+            let index = 0;
+            while (index < stops.length - 2 && v > stops[index + 1][0]) index++;
+            const left = stops[index];
+            const right = stops[index + 1];
+            const t = (v - left[0]) / (right[0] - left[0]);
+            return [
+              left[1][0] + (right[1][0] - left[1][0]) * t,
+              left[1][1] + (right[1][1] - left[1][1]) * t,
+              left[1][2] + (right[1][2] - left[1][2]) * t
+            ];
+          }
 
           for (let y = 0; y < height; y++) {
-            const v = y / height;
-            const verticalMask = smooth01(0.12, 0.29, v) * (1 - smooth01(0.69, 0.84, v));
+            const v = y / (height - 1);
+            const base = skyColor(v);
+            const cloudBand = smooth01(0.29, 0.40, v) * (1 - smooth01(0.60, 0.72, v));
+            const horizonGlow = Math.exp(-Math.pow((v - 0.78) / 0.13, 2));
             for (let x = 0; x < width; x++) {
               const u = x / width;
-              const broad = valueNoise(u * 7.0, v * 4.4);
-              const middle = valueNoise(u * 15.0 + 8.3, v * 9.0 - 3.7);
-              const fine = valueNoise(u * 31.0 - 11.5, v * 18.0 + 4.2);
-              const billow = broad * 0.61 + middle * 0.28 + fine * 0.11;
-              const coverage = smooth01(0.585, 0.77, billow) * verticalMask;
-              const puff = smooth01(0.60, 0.92, billow);
-              const alpha = Math.round(Math.min(0.82, coverage * 0.88) * 255);
-              const shade = Math.round(226 + puff * 29);
+              const broad = noise(u, v, 7, 4);
+              const middle = noise(u, v, 17, 10);
+              const fine = noise(u, v, 37, 22);
+              const cloudShape = broad * 0.58 + middle * 0.29 + fine * 0.13;
+              const cloudCoverage = smooth01(0.53, 0.70, cloudShape) * cloudBand;
+              const cloudShade = smooth01(0.54, 0.92, cloudShape);
+              const cloudAlpha = Math.min(0.88, cloudCoverage * 0.96);
+              const cloudLight = 218 + cloudShade * 35;
+              const shadow = (1 - cloudShade) * 24;
               const index = (y * width + x) * 4;
-              image.data[index] = shade;
-              image.data[index + 1] = Math.min(255, shade + 2);
-              image.data[index + 2] = Math.min(255, shade + 5);
-              image.data[index + 3] = alpha;
+              const horizonR = 8 * horizonGlow;
+              const horizonG = 5 * horizonGlow;
+              const horizonB = 1 * horizonGlow;
+              image.data[index] = Math.round(base[0] * (1 - cloudAlpha) + (cloudLight - shadow) * cloudAlpha + horizonR);
+              image.data[index + 1] = Math.round(base[1] * (1 - cloudAlpha) + (cloudLight - shadow * 0.55) * cloudAlpha + horizonG);
+              image.data[index + 2] = Math.round(base[2] * (1 - cloudAlpha) + (cloudLight + 2) * cloudAlpha + horizonB);
+              image.data[index + 3] = 255;
             }
           }
           ctx.putImageData(image, 0, 0);
+
+          // A compact sun with a wide atmospheric halo, offset from image center.
+          const sunX = width * 0.73;
+          const sunY = height * 0.245;
+          const halo = ctx.createRadialGradient(sunX, sunY, 3, sunX, sunY, 150);
+          halo.addColorStop(0, 'rgba(255,248,222,0.82)');
+          halo.addColorStop(0.10, 'rgba(255,244,215,0.34)');
+          halo.addColorStop(0.38, 'rgba(255,244,218,0.10)');
+          halo.addColorStop(1, 'rgba(255,244,218,0)');
+          ctx.fillStyle = halo;
+          ctx.fillRect(sunX - 150, sunY - 150, 300, 300);
+          const sunDisc = ctx.createRadialGradient(sunX - 5, sunY - 5, 1, sunX, sunY, 17);
+          sunDisc.addColorStop(0, 'rgba(255,255,246,1)');
+          sunDisc.addColorStop(0.65, 'rgba(255,250,229,0.98)');
+          sunDisc.addColorStop(1, 'rgba(255,241,209,0)');
+          ctx.fillStyle = sunDisc;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 18, 0, Math.PI * 2);
+          ctx.fill();
+
           texture.update(false);
-          texture.hasAlpha = true;
           texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
           texture.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
           return texture;
         }
 
-        const cloudTexture = makeCloudTexture();
-        const cloudMaterial = new BABYLON.StandardMaterial('soft-cloud-layer-material', scene);
-        cloudMaterial.diffuseTexture = cloudTexture;
-        cloudMaterial.opacityTexture = cloudTexture;
-        cloudMaterial.useAlphaFromDiffuseTexture = true;
-        cloudMaterial.diffuseColor = new BABYLON.Color3(1, 1, 1);
-        cloudMaterial.emissiveColor = new BABYLON.Color3(0.76, 0.79, 0.82);
-        cloudMaterial.disableLighting = true;
-        cloudMaterial.backFaceCulling = false;
-        cloudMaterial.alpha = 0.84;
-        cloudMaterial.disableDepthWrite = true;
+        const daylightSkyTexture = makeDaylightSkyTexture();
+        const skyMaterial = new BABYLON.StandardMaterial('visible-daylight-sky-material', scene);
+        skyMaterial.diffuseTexture = daylightSkyTexture;
+        skyMaterial.emissiveTexture = daylightSkyTexture;
+        skyMaterial.disableLighting = true;
+        skyMaterial.backFaceCulling = false;
+        skyMaterial.disableDepthWrite = true;
+        skyMaterial.fogEnabled = false;
 
-        const cloudDome = BABYLON.MeshBuilder.CreateSphere('high-altitude-cloud-dome', {
+        const skybox = BABYLON.MeshBuilder.CreateSphere('blue-sky-dome', {
           diameter: 980,
-          segments: 48
+          segments: 64,
+          sideOrientation: BABYLON.Mesh.BACKSIDE
         }, scene);
-        cloudDome.material = cloudMaterial;
-        cloudDome.infiniteDistance = true;
-        cloudDome.isPickable = false;
-        cloudDome.applyFog = false;
-        cloudDome.renderingGroupId = 1;
+        skybox.material = skyMaterial;
+        skybox.infiniteDistance = true;
+        skybox.isPickable = false;
+        skybox.applyFog = false;
+        skybox.renderingGroupId = 0;
 
         function makeSoilTexture() {
           const size = 256;
@@ -406,7 +434,6 @@
         puddleWaterMaterial.fresnelSeparate = true;
         puddleWaterMaterial.backFaceCulling = false;
         puddleWaterMaterial.addToRenderList(skybox);
-        puddleWaterMaterial.addToRenderList(cloudDome);
 
         const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
@@ -965,8 +992,8 @@
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
-          cloudDome.position.copyFrom(camera.position);
-          cloudDome.rotation.y += dt * 0.0008;
+          skybox.position.copyFrom(camera.position);
+          skybox.rotation.y += dt * 0.000015;
           if (started && !paused) {
             const forwardInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0)
               - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - moveStick.y;
