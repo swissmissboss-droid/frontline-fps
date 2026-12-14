@@ -21,6 +21,7 @@ type Interactable = {
   enabled: () => boolean;
   interact: () => void;
 };
+type CollisionRect = { minX: number; maxX: number; minZ: number; maxZ: number };
 type SavedGame = {
   stage: number;
   difficulty: Difficulty;
@@ -98,7 +99,10 @@ let jumpHeight = 0;
 let crouching = false;
 let wasCrouching = false;
 let savedBaseY = 1.7;
-let playerCollider: Mesh | null = null;
+let playerX = 0;
+let playerZ = -35;
+const collisionRects: CollisionRect[] = [];
+const treeBlockers: Array<{ x: number; z: number; radius: number }> = [];
 const pressedKeys = new Set<string>();
 
 const objectiveData = [
@@ -166,6 +170,30 @@ function showToast(message: string): void {
   ui.toast.classList.remove("hidden");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => ui.toast.classList.add("hidden"), 2600);
+}
+
+function addCollisionRect(centerX: number, centerZ: number, width: number, depth: number, padding = 0.7): void {
+  collisionRects.push({
+    minX: centerX - width / 2 - padding,
+    maxX: centerX + width / 2 + padding,
+    minZ: centerZ - depth / 2 - padding,
+    maxZ: centerZ + depth / 2 + padding
+  });
+}
+
+function isPositionBlocked(x: number, z: number): boolean {
+  // Keep the player inside the fenced playable area.
+  if (x < -42 || x > 42 || z < -41 || z > 41) return true;
+
+  for (const rect of collisionRects) {
+    if (x > rect.minX && x < rect.maxX && z > rect.minZ && z < rect.maxZ) return true;
+  }
+  for (const tree of treeBlockers) {
+    const dx = x - tree.x;
+    const dz = z - tree.z;
+    if (dx * dx + dz * dz < tree.radius * tree.radius) return true;
+  }
+  return false;
 }
 
 function setObjective(stage: number): void {
@@ -383,8 +411,12 @@ function buildWorld(sceneRef: Scene): void {
     addBox("road-marking", new Vector3(0, 0.018, z), { width: 0.13, height: 0.02, depth: 3.4 }, mats.concrete, sceneRef, false);
   }
 
+  collisionRects.length = 0;
+  treeBlockers.length = 0;
   createBuilding(sceneRef, mats, -19, -3, 18, 14, 5.3, "operations");
   createBuilding(sceneRef, mats, 22, -3, 15, 13, 4.7, "service-bay");
+  addCollisionRect(-19, -3, 18, 14, 0.8);
+  addCollisionRect(22, -3, 15, 13, 0.8);
 
   // Containers and covered storage give the yard a lived-in military logistics feel.
   const containerA = createMaterial("container-sage", new Color3(0.25, 0.32, 0.27), sceneRef);
@@ -392,6 +424,8 @@ function buildWorld(sceneRef: Scene): void {
   addBox("container-a", new Vector3(-35, 1.25, 5), { width: 8, height: 2.5, depth: 2.8 }, containerA, sceneRef);
   addBox("container-b", new Vector3(-35, 1.25, 9), { width: 8, height: 2.5, depth: 2.8 }, containerB, sceneRef);
   addBox("storage-shed", new Vector3(38, 1.7, -16), { width: 7, height: 3.4, depth: 8 }, mats.roof, sceneRef);
+  addCollisionRect(-35, 7, 8, 6.8, 0.8);
+  addCollisionRect(38, -16, 7, 8, 0.8);
 
   // Perimeter barriers, fence lines, and bollards define the playable space.
   createFence(sceneRef, mats.metal, -43, -7, -43);
@@ -400,13 +434,17 @@ function buildWorld(sceneRef: Scene): void {
   createFence(sceneRef, mats.metal, 8, 43, 43);
   for (const x of [-5, -3, 3, 5]) {
     addBox("yard-bollard", new Vector3(x, 0.58, -13), { width: 0.42, height: 1.16, depth: 0.42 }, mats.metal, sceneRef);
+    addCollisionRect(x, -13, 0.42, 0.42, 0.45);
   }
 
   for (const [x, z] of [
     [-48, -30], [-48, -12], [-47, 15], [-42, 33],
     [47, -30], [48, -8], [46, 17], [43, 35],
     [-30, 34], [-17, 36], [18, 35], [33, 31]
-  ]) createTree(sceneRef, x, z, mats.treeTrunk, mats.leaves);
+  ]) {
+    createTree(sceneRef, x, z, mats.treeTrunk, mats.leaves);
+    if (Math.abs(x) < 42) treeBlockers.push({ x, z, radius: 1.15 });
+  }
 
   for (const z of [-28, -6, 18, 34]) {
     const pole = MeshBuilder.CreateCylinder("yard-light-pole", { height: 7, diameter: 0.16, tessellation: 8 }, sceneRef);
@@ -600,14 +638,11 @@ function startEngineIfNeeded(): void {
   camera.checkCollisions = false;
   camera.applyGravity = false;
 
-  playerCollider = MeshBuilder.CreateBox("player-collider", { width: 0.8, height: 1.8, depth: 0.8 }, scene);
-  playerCollider.position.set(0, 0.9, -35);
-  playerCollider.isPickable = false;
-  playerCollider.visibility = 0;
-  playerCollider.checkCollisions = true;
-  playerCollider.ellipsoid = new Vector3(0.4, 0.9, 0.4);
-  playerCollider.ellipsoidOffset = Vector3.Zero();
+  playerX = 0;
+  playerZ = -35;
 
+  // Movement uses lightweight, predictable 2D blockers instead of the engine's
+  // recursive mesh-collision solver. This keeps input responsive under pointer lock.
   buildWorld(scene);
   scene.onBeforeRenderObservable.add(() => updateFrame());
   engine.runRenderLoop(() => {
@@ -628,7 +663,8 @@ function resetPlayerForStage(stage: number): void {
     new Vector3(0, 1.7, 20)
   ];
   camera.position.copyFrom(spawns[stage] ?? spawns[0]);
-  playerCollider?.position.set(camera.position.x, 0.9, camera.position.z);
+  playerX = camera.position.x;
+  playerZ = camera.position.z;
   camera.rotation.set(0, 0, 0);
   camera.setTarget(camera.position.add(new Vector3(0, 0, 10)));
   jumpVelocity = 0;
@@ -668,15 +704,15 @@ function beginDeployment(resume: boolean): void {
 }
 
 function updateFrame(): void {
-  if (!camera || !scene || !missionActive || !playerCollider) return;
+  if (!camera || !scene || !missionActive) return;
 
-  const dt = Math.min((engine?.getDeltaTime() ?? 16.67) / 1000, 0.05);
+  const dt = Math.min((engine?.getDeltaTime() ?? 16.67) / 1000, 0.033);
   const sprinting = pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight");
   crouching = pressedKeys.has("ControlLeft") || pressedKeys.has("ControlRight");
   wasCrouching = crouching;
 
-  // Build a flat movement basis from the camera yaw, then apply it to an
-  // invisible collision capsule. This avoids relying on canvas keyboard focus.
+  // Derive movement from the camera yaw. Movement is stepped separately on X/Z
+  // and checked against simple static blockers, avoiding recursive mesh collision.
   const forward = camera.getDirection(Vector3.Forward());
   forward.y = 0;
   if (forward.lengthSquared() > 0.0001) forward.normalize();
@@ -690,12 +726,17 @@ function updateFrame(): void {
 
   if (movement.lengthSquared() > 0.0001) {
     movement.normalize();
-    const moveSpeed = crouching ? 2.0 : sprinting ? 6.2 : 3.8;
+    const moveSpeed = crouching ? 1.8 : sprinting ? 5.4 : 3.2;
     movement.scaleInPlace(moveSpeed * dt);
-    playerCollider.moveWithCollisions(movement);
+
+    const nextX = playerX + movement.x;
+    if (!isPositionBlocked(nextX, playerZ)) playerX = nextX;
+
+    const nextZ = playerZ + movement.z;
+    if (!isPositionBlocked(playerX, nextZ)) playerZ = nextZ;
   }
 
-  // A small visual hop; the collision body remains grounded.
+  // Lightweight jump arc; there is no per-frame physics collision traversal.
   if (jumpVelocity !== 0 || jumpHeight > 0) {
     jumpVelocity -= 11.5 * dt;
     jumpHeight += jumpVelocity * dt;
@@ -706,11 +747,7 @@ function updateFrame(): void {
   }
 
   const eyeHeight = crouching ? 1.2 : 1.65;
-  camera.position.set(
-    playerCollider.position.x,
-    playerCollider.position.y - 0.9 + eyeHeight + jumpHeight,
-    playerCollider.position.z
-  );
+  camera.position.set(playerX, eyeHeight + jumpHeight, playerZ);
 
   const direction = camera.getDirection(Vector3.Forward());
   const heading = (Math.atan2(direction.x, direction.z) * 180 / Math.PI + 360) % 360;
