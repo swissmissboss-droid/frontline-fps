@@ -427,6 +427,7 @@
 
         function createPuddleMesh() {
           const positions = [0, 0.0008, 0];
+          const uvs = [0.5, 0.5];
           const indices = [];
           const segments = 64;
           const ringRadii = [0.18, 0.36, 0.54, 0.72, 0.88, 1.0];
@@ -441,6 +442,7 @@
               const localZ = Math.sin(angle) * PUDDLE.radiusZ * radius * edge;
               const fineRipple = 0.0007 * Math.sin(angle * 5 + ring * 0.8);
               positions.push(localX, fineRipple, localZ);
+              uvs.push(0.5 + localX / (PUDDLE.radiusX * 2), 0.5 + localZ / (PUDDLE.radiusZ * 2));
             }
             if (ring === 0) {
               for (let i = 0; i < segments; i++) {
@@ -467,6 +469,7 @@
           data.positions = positions;
           data.indices = indices;
           data.normals = normals;
+          data.uvs = uvs;
           data.applyToMesh(mesh, false);
           mesh.position.set(PUDDLE.x, PUDDLE.level + 0.008, PUDDLE.z);
           mesh.material = puddleWaterMaterial;
