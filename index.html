@@ -23,6 +23,7 @@
     h1 { margin: 0 0 5px; font-size: 15px; letter-spacing: .12em; font-weight: 750; }
     .sub { color: #aab8a5; font-size: 12px; }
     .measure { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #d5e5c8; white-space: nowrap; }
+    #blockCount { margin-top: 5px; text-align: right; }
     .help {
       position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%);
       padding: 10px 15px; border-radius: 8px; border: 1px solid rgba(220,236,210,.14);
@@ -42,7 +43,8 @@
       h1 { font-size: 12px; }
       .sub { font-size: 10px; }
       .measure { font-size: 11px; }
-      .help { bottom: 10px; font-size: 10px; }
+      #blockCount { font-size: 10px; }
+      .help { bottom: 10px; font-size: 10px; white-space: normal; width: calc(100% - 20px); text-align: center; }
     }
   </style>
 </head>
@@ -53,9 +55,12 @@
       <h1>GRASS STUDY / 001</h1>
       <div class="sub">Procedural close-up · natural blade geometry</div>
     </div>
-    <div class="panel measure">1.00 m × 1.00 m</div>
+    <div class="panel">
+      <div class="measure">BLOCK SIZE · 1.00 m × 1.00 m</div>
+      <div class="sub" id="blockCount">1 block placed</div>
+    </div>
   </header>
-  <div class="help">DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM&nbsp; · &nbsp;RIGHT-DRAG TO PAN</div>
+  <div class="help">CLICK EMPTY GRID TO PLACE&nbsp; · &nbsp;DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM</div>
   <div id="error"><div id="errorBox"><h2>Could not create the grass preview</h2><div id="errorText"></div></div></div>
   <script>
     (function () {
@@ -285,6 +290,84 @@
         shadowGenerator.addShadowCaster(grassMesh);
         shadowGenerator.addShadowCaster(soilBlock);
         ground.receiveShadows = true;
+
+        // Build mode: every placed tile is an exact 1 m copy of the starting patch.
+        // The invisible plane lets clicks target the same square grid beyond the first tile.
+        const placementPlane = BABYLON.MeshBuilder.CreateGround('placement-picking-plane', {
+          width: 200,
+          height: 200
+        }, scene);
+        placementPlane.position.y = -0.084;
+        const invisiblePickMaterial = new BABYLON.StandardMaterial('invisible-pick-material', scene);
+        invisiblePickMaterial.alpha = 0;
+        invisiblePickMaterial.disableColorWrite = true;
+        invisiblePickMaterial.disableDepthWrite = true;
+        placementPlane.material = invisiblePickMaterial;
+        placementPlane.isPickable = true;
+        placementPlane.isVisible = true;
+
+        const tiles = new Map();
+        tiles.set('0,0', { soil: soilBlock, surface: ground, grass: grassMesh });
+        const blockCount = document.getElementById('blockCount');
+
+        function placeTile(tileX, tileZ) {
+          const key = tileX + ',' + tileZ;
+          if (tiles.has(key)) return false;
+
+          const tileSoil = soilBlock.clone('soil-tile-' + key);
+          tileSoil.position.x = tileX;
+          tileSoil.position.z = tileZ;
+          tileSoil.isPickable = false;
+
+          const tileSurface = ground.clone('surface-tile-' + key);
+          tileSurface.position.x = tileX;
+          tileSurface.position.z = tileZ;
+          tileSurface.isPickable = false;
+
+          const tileGrass = grassMesh.clone('grass-tile-' + key);
+          tileGrass.position.x = tileX;
+          tileGrass.position.z = tileZ;
+          tileGrass.isPickable = false;
+          shadowGenerator.addShadowCaster(tileGrass);
+
+          tiles.set(key, { soil: tileSoil, surface: tileSurface, grass: tileGrass });
+          blockCount.textContent = tiles.size + (tiles.size === 1 ? ' block placed' : ' blocks placed');
+          return true;
+        }
+
+        // Only a short click places a block; dragging remains available for camera movement.
+        let pointerStart = null;
+        canvas.addEventListener('pointerdown', function (event) {
+          if (event.button !== 0) return;
+          pointerStart = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY
+          };
+        });
+
+        canvas.addEventListener('pointerup', function (event) {
+          if (!pointerStart || event.button !== 0 || event.pointerId !== pointerStart.id) return;
+          const distance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
+          pointerStart = null;
+          if (distance > 6) return;
+
+          const rect = canvas.getBoundingClientRect();
+          const pickX = event.clientX - rect.left;
+          const pickY = event.clientY - rect.top;
+          const pick = scene.pick(pickX, pickY, function (mesh) {
+            return mesh === placementPlane;
+          });
+          if (!pick || !pick.hit || !pick.pickedPoint) return;
+
+          const tileX = Math.round(pick.pickedPoint.x);
+          const tileZ = Math.round(pick.pickedPoint.z);
+          placeTile(tileX, tileZ);
+        });
+
+        canvas.addEventListener('pointercancel', function () {
+          pointerStart = null;
+        });
 
         // Very subtle ambient fill prevents the lower blades from becoming black.
         scene.imageProcessingConfiguration.toneMappingEnabled = true;
