@@ -24,6 +24,19 @@
     .sub { color: #aab8a5; font-size: 12px; }
     .measure { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #d5e5c8; white-space: nowrap; }
     #blockCount { margin-top: 5px; text-align: right; }
+    #terrainEditor {
+      position: fixed; z-index: 6; top: 96px; right: 18px; width: 284px;
+      padding: 14px 15px; border: 1px solid rgba(220,236,210,.18);
+      border-radius: 10px; background: rgba(13,20,15,.84);
+      box-shadow: 0 10px 35px rgba(0,0,0,.28); backdrop-filter: blur(12px);
+    }
+    #terrainEditor h2 { margin: 0 0 4px; font-size: 12px; letter-spacing: .12em; }
+    #selectedTile { color: #aab8a5; font-size: 11px; margin-bottom: 12px; }
+    .cornerGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+    .cornerControl label { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; color: #d5e5c8; }
+    .cornerControl output { color: #aab8a5; font: 10px ui-monospace, monospace; }
+    .cornerControl input { width: 100%; margin: 6px 0 0; accent-color: #9dbb75; }
+    .editorNote { margin-top: 10px; color: #899889; font-size: 10px; line-height: 1.4; }
     .help {
       position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%);
       padding: 10px 15px; border-radius: 8px; border: 1px solid rgba(220,236,210,.14);
@@ -44,6 +57,8 @@
       .sub { font-size: 10px; }
       .measure { font-size: 11px; }
       #blockCount { font-size: 10px; }
+      #terrainEditor { top: 82px; right: 10px; width: min(270px, calc(100% - 20px)); padding: 11px 12px; }
+      .cornerGrid { gap: 7px 9px; }
       .help { bottom: 10px; font-size: 10px; white-space: normal; width: calc(100% - 20px); text-align: center; }
     }
   </style>
@@ -60,7 +75,30 @@
       <div class="sub" id="blockCount">1 block placed</div>
     </div>
   </header>
-  <div class="help">CLICK EMPTY GRID TO PLACE&nbsp; · &nbsp;DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM</div>
+  <aside id="terrainEditor">
+    <h2>TERRAIN HEIGHT</h2>
+    <div id="selectedTile">Selected tile: 0, 0</div>
+    <div class="cornerGrid">
+      <div class="cornerControl">
+        <label for="height-back-left">Back left <output id="value-back-left">0.00 m</output></label>
+        <input id="height-back-left" type="range" min="-0.50" max="1.50" step="0.01" value="0">
+      </div>
+      <div class="cornerControl">
+        <label for="height-back-right">Back right <output id="value-back-right">0.00 m</output></label>
+        <input id="height-back-right" type="range" min="-0.50" max="1.50" step="0.01" value="0">
+      </div>
+      <div class="cornerControl">
+        <label for="height-front-left">Front left <output id="value-front-left">0.00 m</output></label>
+        <input id="height-front-left" type="range" min="-0.50" max="1.50" step="0.01" value="0">
+      </div>
+      <div class="cornerControl">
+        <label for="height-front-right">Front right <output id="value-front-right">0.00 m</output></label>
+        <input id="height-front-right" type="range" min="-0.50" max="1.50" step="0.01" value="0">
+      </div>
+    </div>
+    <div class="editorNote">Raise or lower each corner to shape the tile. Shared corners update neighboring tiles, letting you create connected slopes.</div>
+  </aside>
+  <div class="help">CLICK EMPTY GRID TO PLACE · CLICK A TILE TO EDIT · DRAG TO ORBIT · SCROLL TO ZOOM</div>
   <div id="error"><div id="errorBox"><h2>Could not create the grass preview</h2><div id="errorText"></div></div></div>
   <script>
     (function () {
@@ -156,123 +194,8 @@
         soilMat.roughness = 1;
         soilMat.metallic = 0;
 
-        const soilBlock = BABYLON.MeshBuilder.CreateBox('one-metre-soil-cutaway', {
-          width: 1, height: 0.075, depth: 1
-        }, scene);
-        soilBlock.position.y = -0.045;
-        soilBlock.material = soilMat;
-        soilBlock.receiveShadows = true;
-        soilBlock.isPickable = false;
-
-        const ground = BABYLON.MeshBuilder.CreateGround('dark-understory', {
-          width: 1, height: 1, subdivisions: 12
-        }, scene);
-        ground.position.y = -0.006;
-        ground.material = soilMat;
-        ground.receiveShadows = true;
-        ground.isPickable = false;
-
-        // One combined mesh keeps thousands of individual leaves inexpensive to render.
-        const positions = [];
-        const indices = [];
-        const colors = [];
-        const segments = 5;
-        let randomSeed = 20260317;
-        function random() {
-          randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
-          return randomSeed / 4294967296;
-        }
-        function choose(min, max) { return min + (max - min) * random(); }
-        function clampToTile(value) { return Math.max(-0.5, Math.min(0.5, value)); }
-
-        const palette = [
-          [0.055, 0.17, 0.060],
-          [0.075, 0.23, 0.075],
-          [0.105, 0.29, 0.085],
-          [0.15, 0.35, 0.105],
-          [0.20, 0.39, 0.12],
-          [0.27, 0.43, 0.15],
-          [0.34, 0.46, 0.17],
-          [0.41, 0.47, 0.19]
-        ];
-
-        function addBlade(baseX, baseZ, height, width, yaw, leanX, leanZ, baseColor, dryness) {
-          const first = positions.length / 3;
-          const sideX = Math.cos(yaw);
-          const sideZ = -Math.sin(yaw);
-          const variation = choose(0.84, 1.13);
-
-          for (let i = 0; i <= segments; i++) {
-            const t = i / segments;
-            const curve = t * t;
-            const sway = Math.sin(t * Math.PI) * 0.0035;
-            const cx = baseX + leanX * curve + leanZ * sway;
-            const cz = baseZ + leanZ * curve - leanX * sway;
-            const y = 0.002 + height * t;
-            const taper = Math.pow(1 - t, 0.78);
-            const half = Math.max(0.00045, width * taper * 0.5);
-            const leftX = clampToTile(cx - sideX * half);
-            const leftZ = clampToTile(cz - sideZ * half);
-            const rightX = clampToTile(cx + sideX * half);
-            const rightZ = clampToTile(cz + sideZ * half);
-
-            positions.push(leftX, y, leftZ, rightX, y, rightZ);
-
-            const rootShade = 0.68 + 0.32 * t;
-            const tipShade = 0.92 + 0.12 * t;
-            for (let side = 0; side < 2; side++) {
-              const edgeShade = side === 0 ? 0.96 : 1.035;
-              const factor = rootShade * tipShade * variation * edgeShade;
-              const dryMix = dryness;
-              const red = baseColor[0] * factor * (1 - dryMix) + 0.39 * dryMix;
-              const green = baseColor[1] * factor * (1 - dryMix) + 0.31 * dryMix;
-              const blue = baseColor[2] * factor * (1 - dryMix) + 0.12 * dryMix;
-              colors.push(red, green, blue, 1);
-            }
-
-            if (i < segments) {
-              const a = first + i * 2;
-              const b = a + 1;
-              const c = a + 2;
-              const d = a + 3;
-              indices.push(a, b, c, b, d, c);
-            }
-          }
-        }
-
-        // Dense irregular tufts: overlapping blades, varied widths, lengths and directions.
-        const tuftCount = 510;
-        for (let tuft = 0; tuft < tuftCount; tuft++) {
-          const centerX = choose(-0.5, 0.5);
-          const centerZ = choose(-0.5, 0.5);
-          const bladesInTuft = 3 + Math.floor(random() * 3);
-
-          for (let blade = 0; blade < bladesInTuft; blade++) {
-            const x = clampToTile(centerX + choose(-0.012, 0.012));
-            const z = clampToTile(centerZ + choose(-0.012, 0.012));
-            const height = choose(0.075, 0.145);
-            const width = choose(0.0022, 0.0052);
-            const yaw = choose(0, Math.PI * 2);
-            const leanAngle = choose(0, Math.PI * 2);
-            const leanAmount = choose(0.008, 0.037);
-            const leanX = Math.cos(leanAngle) * leanAmount;
-            const leanZ = Math.sin(leanAngle) * leanAmount;
-            const baseColor = palette[Math.floor(random() * palette.length)];
-            const dryness = random() < 0.018 ? choose(0.35, 0.72) : 0;
-            addBlade(x, z, height, width, yaw, leanX, leanZ, baseColor, dryness);
-          }
-        }
-
-        const grassMesh = new BABYLON.Mesh('individual-grass-blades-combined', scene);
-        const vertexData = new BABYLON.VertexData();
-        const normals = [];
-        BABYLON.VertexData.ComputeNormals(positions, indices, normals);
-        vertexData.positions = positions;
-        vertexData.indices = indices;
-        vertexData.normals = normals;
-        vertexData.colors = colors;
-        vertexData.applyToMesh(grassMesh, false);
-
+        // Terrain is generated as a flexible subdivided mesh for each tile.
+        // Every tile shares its corner heights with its neighbours.
         const grassMat = new BABYLON.PBRMaterial('living-grass-blades', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
         grassMat.roughness = 0.92;
@@ -280,24 +203,306 @@
         grassMat.useVertexColors = true;
         grassMat.backFaceCulling = false;
         grassMat.twoSidedLighting = true;
-        grassMesh.material = grassMat;
-        grassMesh.receiveShadows = true;
-        grassMesh.isPickable = false;
+        soilMat.backFaceCulling = false;
 
         const shadowGenerator = new BABYLON.ShadowGenerator(1024, sun);
         shadowGenerator.useBlurExponentialShadowMap = true;
         shadowGenerator.blurKernel = 12;
-        shadowGenerator.addShadowCaster(grassMesh);
-        shadowGenerator.addShadowCaster(soilBlock);
-        ground.receiveShadows = true;
 
-        // Build mode: every placed tile is an exact 1 m copy of the starting patch.
-        // The invisible plane lets clicks target the same square grid beyond the first tile.
+        const heights = new Map([
+          ['0,0', 0], ['1,0', 0], ['0,1', 0], ['1,1', 0]
+        ]);
+        const tiles = new Map();
+        const blockCount = document.getElementById('blockCount');
+        const selectedTileText = document.getElementById('selectedTile');
+        let selectedTile = { x: 0, z: 0 };
+
+        function vertexKey(x, z) { return x + ',' + z; }
+        function getCornerHeights(tileX, tileZ) {
+          return [
+            heights.get(vertexKey(tileX, tileZ)) || 0,
+            heights.get(vertexKey(tileX + 1, tileZ)) || 0,
+            heights.get(vertexKey(tileX, tileZ + 1)) || 0,
+            heights.get(vertexKey(tileX + 1, tileZ + 1)) || 0
+          ];
+        }
+
+        function terrainHeightAt(tileX, tileZ, localX, localZ) {
+          const h = getCornerHeights(tileX, tileZ);
+          const u = Math.max(0, Math.min(1, localX + 0.5));
+          const v = Math.max(0, Math.min(1, localZ + 0.5));
+          const back = h[0] * (1 - u) + h[1] * u;
+          const front = h[2] * (1 - u) + h[3] * u;
+          return back * (1 - v) + front * v;
+        }
+
+        function ensureVertexHeight(gridX, gridZ) {
+          const key = vertexKey(gridX, gridZ);
+          if (heights.has(key)) return;
+          let bestDistance = Infinity;
+          let sum = 0;
+          let count = 0;
+          for (const [knownKey, value] of heights.entries()) {
+            const parts = knownKey.split(',');
+            const distance = Math.abs(Number(parts[0]) - gridX) + Math.abs(Number(parts[1]) - gridZ);
+            if (distance < bestDistance) {
+              bestDistance = distance;
+              sum = value;
+              count = 1;
+            } else if (distance === bestDistance) {
+              sum += value;
+              count++;
+            }
+          }
+          heights.set(key, count ? sum / count : 0);
+        }
+
+        function createTerrainMesh(tileX, tileZ) {
+          const positions = [];
+          const indices = [];
+          const uvs = [];
+          const subdivisions = 12;
+          for (let z = 0; z <= subdivisions; z++) {
+            const v = z / subdivisions;
+            const localZ = v - 0.5;
+            for (let x = 0; x <= subdivisions; x++) {
+              const u = x / subdivisions;
+              const localX = u - 0.5;
+              positions.push(localX, terrainHeightAt(tileX, tileZ, localX, localZ), localZ);
+              uvs.push(u, v);
+            }
+          }
+          const row = subdivisions + 1;
+          for (let z = 0; z < subdivisions; z++) {
+            for (let x = 0; x < subdivisions; x++) {
+              const a = z * row + x;
+              const b = a + 1;
+              const c = a + row;
+              const d = c + 1;
+              indices.push(a, c, b, b, c, d);
+            }
+          }
+
+          const corners = getCornerHeights(tileX, tileZ);
+          const baseY = Math.min(-0.12, ...corners) - 0.14;
+          function addSide(ax, az, ah, bx, bz, bh) {
+            const first = positions.length / 3;
+            positions.push(ax, ah, az, bx, bh, bz, ax, baseY, az, bx, baseY, bz);
+            uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+            indices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+          }
+          for (let i = 0; i < subdivisions; i++) {
+            const t0 = i / subdivisions;
+            const t1 = (i + 1) / subdivisions;
+            const x0 = t0 - 0.5;
+            const x1 = t1 - 0.5;
+            const z0 = t0 - 0.5;
+            const z1 = t1 - 0.5;
+            addSide(x0, -0.5, terrainHeightAt(tileX, tileZ, x0, -0.5), x1, -0.5, terrainHeightAt(tileX, tileZ, x1, -0.5));
+            addSide(x0, 0.5, terrainHeightAt(tileX, tileZ, x0, 0.5), x1, 0.5, terrainHeightAt(tileX, tileZ, x1, 0.5));
+            addSide(-0.5, z0, terrainHeightAt(tileX, tileZ, -0.5, z0), -0.5, z1, terrainHeightAt(tileX, tileZ, -0.5, z1));
+            addSide(0.5, z0, terrainHeightAt(tileX, tileZ, 0.5, z0), 0.5, z1, terrainHeightAt(tileX, tileZ, 0.5, z1));
+          }
+
+          const mesh = new BABYLON.Mesh('terrain-tile-' + tileX + '-' + tileZ, scene);
+          const data = new BABYLON.VertexData();
+          const normals = [];
+          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+          data.positions = positions;
+          data.indices = indices;
+          data.normals = normals;
+          data.uvs = uvs;
+          data.applyToMesh(mesh, false);
+          mesh.position.x = tileX;
+          mesh.position.z = tileZ;
+          mesh.material = soilMat;
+          mesh.receiveShadows = true;
+          mesh.isPickable = false;
+          return mesh;
+        }
+
+        const palette = [
+          [0.055, 0.17, 0.060], [0.075, 0.23, 0.075],
+          [0.105, 0.29, 0.085], [0.15, 0.35, 0.105],
+          [0.20, 0.39, 0.12], [0.27, 0.43, 0.15],
+          [0.34, 0.46, 0.17], [0.41, 0.47, 0.19]
+        ];
+
+        function createGrassMesh(tileX, tileZ) {
+          const positions = [];
+          const indices = [];
+          const colors = [];
+          const segments = 5;
+          let randomSeed = (20260317 + tileX * 73856093 + tileZ * 19349663) >>> 0;
+          function random() {
+            randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
+            return randomSeed / 4294967296;
+          }
+          function choose(min, max) { return min + (max - min) * random(); }
+          function clampToTile(value) { return Math.max(-0.5, Math.min(0.5, value)); }
+
+          function addBlade(baseX, baseZ, baseY, height, width, yaw, leanX, leanZ, baseColor, dryness) {
+            const first = positions.length / 3;
+            const sideX = Math.cos(yaw);
+            const sideZ = -Math.sin(yaw);
+            const variation = choose(0.84, 1.13);
+            for (let i = 0; i <= segments; i++) {
+              const t = i / segments;
+              const curve = t * t;
+              const sway = Math.sin(t * Math.PI) * 0.0035;
+              const cx = baseX + leanX * curve + leanZ * sway;
+              const cz = baseZ + leanZ * curve - leanX * sway;
+              const y = baseY + 0.002 + height * t;
+              const taper = Math.pow(1 - t, 0.78);
+              const half = Math.max(0.00045, width * taper * 0.5);
+              const leftX = clampToTile(cx - sideX * half);
+              const leftZ = clampToTile(cz - sideZ * half);
+              const rightX = clampToTile(cx + sideX * half);
+              const rightZ = clampToTile(cz + sideZ * half);
+              positions.push(leftX, y, leftZ, rightX, y, rightZ);
+
+              const rootShade = 0.68 + 0.32 * t;
+              const tipShade = 0.92 + 0.12 * t;
+              for (let side = 0; side < 2; side++) {
+                const edgeShade = side === 0 ? 0.96 : 1.035;
+                const factor = rootShade * tipShade * variation * edgeShade;
+                const red = baseColor[0] * factor * (1 - dryness) + 0.39 * dryness;
+                const green = baseColor[1] * factor * (1 - dryness) + 0.31 * dryness;
+                const blue = baseColor[2] * factor * (1 - dryness) + 0.12 * dryness;
+                colors.push(red, green, blue, 1);
+              }
+              if (i < segments) {
+                const a = first + i * 2;
+                const b = a + 1;
+                const c = a + 2;
+                const d = a + 3;
+                indices.push(a, b, c, b, d, c);
+              }
+            }
+          }
+
+          for (let tuft = 0; tuft < 510; tuft++) {
+            const centerX = choose(-0.5, 0.5);
+            const centerZ = choose(-0.5, 0.5);
+            const bladesInTuft = 3 + Math.floor(random() * 3);
+            for (let blade = 0; blade < bladesInTuft; blade++) {
+              const x = clampToTile(centerX + choose(-0.012, 0.012));
+              const z = clampToTile(centerZ + choose(-0.012, 0.012));
+              const height = choose(0.075, 0.145);
+              const width = choose(0.0022, 0.0052);
+              const yaw = choose(0, Math.PI * 2);
+              const leanAngle = choose(0, Math.PI * 2);
+              const leanAmount = choose(0.008, 0.037);
+              const leanX = Math.cos(leanAngle) * leanAmount;
+              const leanZ = Math.sin(leanAngle) * leanAmount;
+              const baseColor = palette[Math.floor(random() * palette.length)];
+              const dryness = random() < 0.018 ? choose(0.35, 0.72) : 0;
+              const baseY = terrainHeightAt(tileX, tileZ, x, z);
+              addBlade(x, z, baseY, height, width, yaw, leanX, leanZ, baseColor, dryness);
+            }
+          }
+
+          const mesh = new BABYLON.Mesh('grass-tile-' + tileX + '-' + tileZ, scene);
+          const data = new BABYLON.VertexData();
+          const normals = [];
+          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+          data.positions = positions;
+          data.indices = indices;
+          data.normals = normals;
+          data.colors = colors;
+          data.applyToMesh(mesh, false);
+          mesh.position.x = tileX;
+          mesh.position.z = tileZ;
+          mesh.material = grassMat;
+          mesh.receiveShadows = true;
+          mesh.isPickable = false;
+          return mesh;
+        }
+
+        function refreshTile(tileX, tileZ) {
+          const tile = tiles.get(tileX + ',' + tileZ);
+          if (!tile) return;
+          if (tile.grass) shadowGenerator.removeShadowCaster(tile.grass);
+          if (tile.terrain) shadowGenerator.removeShadowCaster(tile.terrain);
+          if (tile.grass) tile.grass.dispose();
+          if (tile.terrain) tile.terrain.dispose();
+          tile.terrain = createTerrainMesh(tileX, tileZ);
+          tile.grass = createGrassMesh(tileX, tileZ);
+          shadowGenerator.addShadowCaster(tile.terrain);
+          shadowGenerator.addShadowCaster(tile.grass);
+        }
+
+        function updateBlockCount() {
+          blockCount.textContent = tiles.size + (tiles.size === 1 ? ' block placed' : ' blocks placed');
+        }
+
+        function selectTile(tileX, tileZ) {
+          selectedTile = { x: tileX, z: tileZ };
+          selectedTileText.textContent = 'Selected tile: ' + tileX + ', ' + tileZ;
+          const values = [
+            ['back-left', heights.get(vertexKey(tileX, tileZ)) || 0],
+            ['back-right', heights.get(vertexKey(tileX + 1, tileZ)) || 0],
+            ['front-left', heights.get(vertexKey(tileX, tileZ + 1)) || 0],
+            ['front-right', heights.get(vertexKey(tileX + 1, tileZ + 1)) || 0]
+          ];
+          for (const [name, value] of values) {
+            document.getElementById('height-' + name).value = value.toFixed(2);
+            document.getElementById('value-' + name).textContent = value.toFixed(2) + ' m';
+          }
+        }
+
+        function refreshTilesAtVertex(gridX, gridZ) {
+          for (const tx of [gridX - 1, gridX]) {
+            for (const tz of [gridZ - 1, gridZ]) {
+              refreshTile(tx, tz);
+            }
+          }
+        }
+
+        const cornerControls = [
+          { id: 'back-left', dx: 0, dz: 0 },
+          { id: 'back-right', dx: 1, dz: 0 },
+          { id: 'front-left', dx: 0, dz: 1 },
+          { id: 'front-right', dx: 1, dz: 1 }
+        ];
+        for (const corner of cornerControls) {
+          const input = document.getElementById('height-' + corner.id);
+          const output = document.getElementById('value-' + corner.id);
+          input.addEventListener('input', function () {
+            const gx = selectedTile.x + corner.dx;
+            const gz = selectedTile.z + corner.dz;
+            const value = Number(input.value);
+            heights.set(vertexKey(gx, gz), value);
+            output.textContent = value.toFixed(2) + ' m';
+            refreshTilesAtVertex(gx, gz);
+          });
+        }
+
+        function placeOrSelectTile(tileX, tileZ) {
+          const key = tileX + ',' + tileZ;
+          if (tiles.has(key)) {
+            selectTile(tileX, tileZ);
+            return;
+          }
+          ensureVertexHeight(tileX, tileZ);
+          ensureVertexHeight(tileX + 1, tileZ);
+          ensureVertexHeight(tileX, tileZ + 1);
+          ensureVertexHeight(tileX + 1, tileZ + 1);
+          tiles.set(key, { x: tileX, z: tileZ, terrain: null, grass: null });
+          refreshTile(tileX, tileZ);
+          updateBlockCount();
+          selectTile(tileX, tileZ);
+        }
+
+        tiles.set('0,0', { x: 0, z: 0, terrain: null, grass: null });
+        refreshTile(0, 0);
+        selectTile(0, 0);
+        updateBlockCount();
+
         const placementPlane = BABYLON.MeshBuilder.CreateGround('placement-picking-plane', {
-          width: 200,
-          height: 200
+          width: 200, height: 200
         }, scene);
-        placementPlane.position.y = -0.084;
+        placementPlane.position.y = -2.0;
         const invisiblePickMaterial = new BABYLON.StandardMaterial('invisible-pick-material', scene);
         invisiblePickMaterial.alpha = 0;
         invisiblePickMaterial.disableColorWrite = true;
@@ -306,69 +511,26 @@
         placementPlane.isPickable = true;
         placementPlane.isVisible = true;
 
-        const tiles = new Map();
-        tiles.set('0,0', { soil: soilBlock, surface: ground, grass: grassMesh });
-        const blockCount = document.getElementById('blockCount');
-
-        function placeTile(tileX, tileZ) {
-          const key = tileX + ',' + tileZ;
-          if (tiles.has(key)) return false;
-
-          const tileSoil = soilBlock.clone('soil-tile-' + key);
-          tileSoil.position.x = tileX;
-          tileSoil.position.z = tileZ;
-          tileSoil.isPickable = false;
-
-          const tileSurface = ground.clone('surface-tile-' + key);
-          tileSurface.position.x = tileX;
-          tileSurface.position.z = tileZ;
-          tileSurface.isPickable = false;
-
-          const tileGrass = grassMesh.clone('grass-tile-' + key);
-          tileGrass.position.x = tileX;
-          tileGrass.position.z = tileZ;
-          tileGrass.isPickable = false;
-          shadowGenerator.addShadowCaster(tileGrass);
-
-          tiles.set(key, { soil: tileSoil, surface: tileSurface, grass: tileGrass });
-          blockCount.textContent = tiles.size + (tiles.size === 1 ? ' block placed' : ' blocks placed');
-          return true;
-        }
-
-        // Only a short click places a block; dragging remains available for camera movement.
         let pointerStart = null;
         canvas.addEventListener('pointerdown', function (event) {
           if (event.button !== 0) return;
-          pointerStart = {
-            id: event.pointerId,
-            x: event.clientX,
-            y: event.clientY
-          };
+          pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
         });
-
         canvas.addEventListener('pointerup', function (event) {
           if (!pointerStart || event.button !== 0 || event.pointerId !== pointerStart.id) return;
           const distance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
           pointerStart = null;
           if (distance > 6) return;
-
           const rect = canvas.getBoundingClientRect();
-          const pickX = event.clientX - rect.left;
-          const pickY = event.clientY - rect.top;
-          const pick = scene.pick(pickX, pickY, function (mesh) {
-            return mesh === placementPlane;
-          });
+          const pick = scene.pick(event.clientX - rect.left, event.clientY - rect.top, mesh => mesh === placementPlane);
           if (!pick || !pick.hit || !pick.pickedPoint) return;
-
-          const tileX = Math.round(pick.pickedPoint.x);
-          const tileZ = Math.round(pick.pickedPoint.z);
-          placeTile(tileX, tileZ);
+          const tileX = Math.floor(pick.pickedPoint.x + 0.5);
+          const tileZ = Math.floor(pick.pickedPoint.z + 0.5);
+          placeOrSelectTile(tileX, tileZ);
         });
+        canvas.addEventListener('pointercancel', function () { pointerStart = null; });
 
-        canvas.addEventListener('pointercancel', function () {
-          pointerStart = null;
-        });
-
+        // Very subtle ambient fill prevents the lower blades from becoming black.
         // Very subtle ambient fill prevents the lower blades from becoming black.
         scene.imageProcessingConfiguration.toneMappingEnabled = true;
         scene.imageProcessingConfiguration.exposure = 1.05;
