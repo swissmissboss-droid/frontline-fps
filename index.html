@@ -306,15 +306,16 @@
             ctx.restore();
           }
 
-          // Repeat formations across the texture seam so the sky wraps cleanly.
-          ctx.save();
-          ctx.globalAlpha = 0.9;
-          for (let i = 0; i < 3; i++) {
-            const sourceX = 45 + i * 70;
-            const sourceY = 275 + i * 50;
-            ctx.drawImage(texture.getContext().canvas, sourceX, sourceY, 120, 115, width - 120 + i * 18, sourceY, 120, 115);
-          }
-          ctx.restore();
+          // Copy the two texture edges to the opposite sides so clouds
+          // crossing the sky's horizontal wrap remain visually continuous.
+          const seamCanvas = document.createElement('canvas');
+          seamCanvas.width = width;
+          seamCanvas.height = height;
+          const seamContext = seamCanvas.getContext('2d');
+          seamContext.drawImage(ctx.canvas, 0, 0);
+          const seamWidth = 150;
+          ctx.drawImage(seamCanvas, 0, 0, seamWidth, height, width - seamWidth, 0, seamWidth, height);
+          ctx.drawImage(seamCanvas, width - seamWidth, 0, seamWidth, height, 0, 0, seamWidth, height);
 
           // A compact sun with a wide atmospheric halo, offset from image center.
           const sunX = width * 0.73;
