@@ -362,6 +362,36 @@
         skybox.applyFog = false;
         skybox.renderingGroupId = 0;
 
+        // Add real 3D cloud formations in front of the sky dome so they remain
+        // clearly visible regardless of the sky texture's UV orientation.
+        const cloudRoot = new BABYLON.TransformNode('visible-cloud-layer', scene);
+        const cloudMaterial = new BABYLON.StandardMaterial('soft-white-cloud-material', scene);
+        cloudMaterial.diffuseColor = new BABYLON.Color3(0.94, 0.97, 1.0);
+        cloudMaterial.emissiveColor = new BABYLON.Color3(0.34, 0.39, 0.45);
+        cloudMaterial.specularColor = new BABYLON.Color3(0.08, 0.08, 0.08);
+        const cloudSeedState = { value: 672391 };
+        function cloudRand() {
+          cloudSeedState.value = (Math.imul(cloudSeedState.value, 1664525) + 1013904223) >>> 0;
+          return cloudSeedState.value / 4294967296;
+        }
+        for (let formation = 0; formation < 18; formation++) {
+          const angle = (formation / 18) * Math.PI * 2 + (cloudRand() - 0.5) * 0.22;
+          const distance = 42 + cloudRand() * 43;
+          const centerX = Math.cos(angle) * distance;
+          const centerZ = Math.sin(angle) * distance;
+          const centerY = 25 + cloudRand() * 13;
+          const puffCount = 7 + Math.floor(cloudRand() * 6);
+          for (let puff = 0; puff < puffCount; puff++) {
+            const puffMesh = BABYLON.MeshBuilder.CreateSphere('cloud-puff-' + formation + '-' + puff, { diameter: 1, segments: 12 }, scene);
+            puffMesh.parent = cloudRoot;
+            const size = 4.2 + cloudRand() * 5.5;
+            puffMesh.scaling.set(size * (1.0 + cloudRand() * 0.65), size * (0.34 + cloudRand() * 0.22), size * (0.8 + cloudRand() * 0.55));
+            puffMesh.position.set(centerX + (cloudRand() - 0.5) * 17, centerY + (cloudRand() - 0.5) * 3.8, centerZ + (cloudRand() - 0.5) * 12);
+            puffMesh.material = cloudMaterial;
+            puffMesh.isPickable = false;
+          }
+        }
+
         function makeSoilTexture() {
           const size = 256;
           const texture = new BABYLON.DynamicTexture('soil-grain', { width: size, height: size }, scene, false);
@@ -1072,6 +1102,8 @@
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
           skybox.position.copyFrom(camera.position);
+          cloudRoot.position.x = camera.position.x * 0.88;
+          cloudRoot.position.z = camera.position.z * 0.88;
           skybox.rotation.y += dt * 0.000015;
           if (started && !paused) {
             const forwardInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0)
