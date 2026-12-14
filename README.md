@@ -1,20 +1,23 @@
-# FRONTLINE — First Deployment
+# PROJECT FRONTLINE
 
-A grounded, story-driven first-person browser game prototype built with Babylon.js and TypeScript.
+A browser-based first-person campaign prototype built with Babylon.js.
 
-## Current prototype
+## Current implementation
 
-- First-person WASD movement with mouse look
-- Sprinting, crouching, jumping, and environment collisions
-- Procedurally built coastal response outpost
-- Two squad characters with placeholder 3D models
-- Dialogue and interaction system
-- Communications-terminal story event and emergency lighting
-- Mission objective progression and extraction trigger
-- Easy / Normal / Hard guidance settings
-- Traditional FPS-style HUD, pause menu, settings, and local checkpoint saving
+The live game is implemented in `index.html`. That file contains the page structure, styling, and the active JavaScript game application. Babylon.js is loaded by the page from its public CDN.
 
-This first prototype focuses on exploration, character interaction, and scripted story events. Character models and environment assets are procedural placeholders and will be replaced with authored assets as the project develops.
+The `src/main.ts` and `src/style.css` files are retained from the earlier Vite/TypeScript prototype. They are not loaded by the current `index.html` page.
+
+## Current game content
+
+- Two selectable campaign missions: First Deployment and Iron Tide
+- Procedurally constructed 3D environments and materials
+- First-person movement, mouse look, sprinting, crouching, and jumping
+- Squad characters, dialogue, objectives, and interactable mission equipment
+- Power-grid and signal-decryption logic puzzles
+- Mission checkpoints and saved settings
+- Difficulty selection, HUD, briefing, pause, settings, and completion screens
+- Procedural environmental audio and sound effects
 
 ## Run locally
 
@@ -25,6 +28,8 @@ npm install
 npm run dev
 ```
 
+Vite prints a local development URL after the server starts. The active page loads Babylon.js from a CDN, so an internet connection is needed for the 3D engine to load.
+
 ## Build
 
 ```bash
@@ -32,24 +37,23 @@ npm run build
 npm run preview
 ```
 
+The build first syntax-checks the active inline JavaScript in `index.html`, then type-checks the retained TypeScript project and creates the Vite output.
+
 ## Deployment
 
-The GitHub Actions workflow builds the Vite project and publishes the `dist` folder to GitHub Pages. The Vite base path is configured for:
+GitHub Actions builds the site and publishes the `dist` directory to GitHub Pages.
 
-https://swissmissboss-droid.github.io/frontline-fps/
+Live site: https://swissmissboss-droid.github.io/frontline-fps/
 
-In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions** if it is not already selected.
+The Vite base path is configured for `/frontline-fps/`.
 
 ## Controls
 
 - **WASD** — Move
 - **Mouse** — Look
 - **Shift** — Sprint
-- **Ctrl** — Crouch
+- **Ctrl** or **C** — Crouch
 - **Space** — Jump
 - **E** — Interact
+- **Tab** — Mission briefing
 - **Esc** — Pause
-
-## Project direction
-
-A five-mission fictional campaign with grounded visual direction, balanced action and exploration, in-game dialogue and scripted events, three difficulty settings, and a traditional FPS HUD.
