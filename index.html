@@ -178,6 +178,7 @@
           return randomSeed / 4294967296;
         }
         function choose(min, max) { return min + (max - min) * random(); }
+        function clampToTile(value) { return Math.max(-0.5, Math.min(0.5, value)); }
 
         const palette = [
           [0.055, 0.17, 0.060],
@@ -205,10 +206,10 @@
             const y = 0.002 + height * t;
             const taper = Math.pow(1 - t, 0.78);
             const half = Math.max(0.00045, width * taper * 0.5);
-            const leftX = cx - sideX * half;
-            const leftZ = cz - sideZ * half;
-            const rightX = cx + sideX * half;
-            const rightZ = cz + sideZ * half;
+            const leftX = clampToTile(cx - sideX * half);
+            const leftZ = clampToTile(cz - sideZ * half);
+            const rightX = clampToTile(cx + sideX * half);
+            const rightZ = clampToTile(cz + sideZ * half);
 
             positions.push(leftX, y, leftZ, rightX, y, rightZ);
 
@@ -237,13 +238,13 @@
         // Dense irregular tufts: overlapping blades, varied widths, lengths and directions.
         const tuftCount = 510;
         for (let tuft = 0; tuft < tuftCount; tuft++) {
-          const centerX = choose(-0.438, 0.438);
-          const centerZ = choose(-0.438, 0.438);
+          const centerX = choose(-0.5, 0.5);
+          const centerZ = choose(-0.5, 0.5);
           const bladesInTuft = 3 + Math.floor(random() * 3);
 
           for (let blade = 0; blade < bladesInTuft; blade++) {
-            const x = centerX + choose(-0.012, 0.012);
-            const z = centerZ + choose(-0.012, 0.012);
+            const x = clampToTile(centerX + choose(-0.012, 0.012));
+            const z = clampToTile(centerZ + choose(-0.012, 0.012));
             const height = choose(0.075, 0.145);
             const width = choose(0.0022, 0.0052);
             const yaw = choose(0, Math.PI * 2);
