@@ -936,7 +936,7 @@
           const alongStart = river.axis === 'x' ? startX : startZ;
           const alongSegments = 32;
           const acrossSegments = isBed ? 8 : 4;
-          const acrossScale = isBed ? 1.14 : 1.0;
+          const acrossScale = isBed ? 1.16 : 1.0;
           const positions = [];
           const uvs = [];
           const indices = [];
@@ -1123,7 +1123,7 @@
                   const b = a + 1;
                   const c = a + row;
                   const d = c + 1;
-                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth * 1.10) continue;
+                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth * 1.16) continue;
                   if (riverInfo && riverInfo.distance <= riverInfo.halfWidth + 0.92) {
                     bankIndices.push(a, c, b, b, c, d);
                   } else {
@@ -1159,7 +1159,7 @@
                   const worldZ = tileZ + 0.5 + (z - dz);
                   // Keep water and its muddy banks free of full-height grass.
                   if (isInsidePuddle(worldX, worldZ, 0.105)) continue;
-                  const riverInfo = riverInfoAtWorld(worldX, worldZ);
+                  const riverInfo = isRiverChunk ? riverInfoAtWorld(worldX, worldZ) : null;
                   if (riverInfo && riverInfo.distance < riverInfo.halfWidth + 0.92) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
