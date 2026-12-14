@@ -129,7 +129,7 @@
           new BABYLON.Vector3(0, 0.065, 0), scene
         );
         camera.lowerRadiusLimit = 1.12;
-        camera.upperRadiusLimit = 5.5;
+        camera.upperRadiusLimit = 30;
         camera.lowerBetaLimit = 0.28;
         camera.upperBetaLimit = 1.48;
         camera.wheelDeltaPercentage = 0.012;
@@ -298,10 +298,18 @@
             const x1 = t1 - 0.5;
             const z0 = t0 - 0.5;
             const z1 = t1 - 0.5;
-            addSide(x0, -0.5, terrainHeightAt(tileX, tileZ, x0, -0.5), x1, -0.5, terrainHeightAt(tileX, tileZ, x1, -0.5));
-            addSide(x0, 0.5, terrainHeightAt(tileX, tileZ, x0, 0.5), x1, 0.5, terrainHeightAt(tileX, tileZ, x1, 0.5));
-            addSide(-0.5, z0, terrainHeightAt(tileX, tileZ, -0.5, z0), -0.5, z1, terrainHeightAt(tileX, tileZ, -0.5, z1));
-            addSide(0.5, z0, terrainHeightAt(tileX, tileZ, 0.5, z0), 0.5, z1, terrainHeightAt(tileX, tileZ, 0.5, z1));
+            if (!tiles.has(tileX + ',' + (tileZ - 1))) {
+              addSide(x0, -0.5, terrainHeightAt(tileX, tileZ, x0, -0.5), x1, -0.5, terrainHeightAt(tileX, tileZ, x1, -0.5));
+            }
+            if (!tiles.has(tileX + ',' + (tileZ + 1))) {
+              addSide(x0, 0.5, terrainHeightAt(tileX, tileZ, x0, 0.5), x1, 0.5, terrainHeightAt(tileX, tileZ, x1, 0.5));
+            }
+            if (!tiles.has((tileX - 1) + ',' + tileZ)) {
+              addSide(-0.5, z0, terrainHeightAt(tileX, tileZ, -0.5, z0), -0.5, z1, terrainHeightAt(tileX, tileZ, -0.5, z1));
+            }
+            if (!tiles.has((tileX + 1) + ',' + tileZ)) {
+              addSide(0.5, z0, terrainHeightAt(tileX, tileZ, 0.5, z0), 0.5, z1, terrainHeightAt(tileX, tileZ, 0.5, z1));
+            }
           }
 
           const mesh = new BABYLON.Mesh('terrain-tile-' + tileX + '-' + tileZ, scene);
@@ -317,7 +325,8 @@
           mesh.position.z = tileZ;
           mesh.material = soilMat;
           mesh.receiveShadows = true;
-          mesh.isPickable = false;
+          mesh.isPickable = true;
+          mesh.metadata = { tileX, tileZ };
           return mesh;
         }
 
@@ -490,6 +499,10 @@
           ensureVertexHeight(tileX + 1, tileZ + 1);
           tiles.set(key, { x: tileX, z: tileZ, terrain: null, grass: null });
           refreshTile(tileX, tileZ);
+          refreshTile(tileX - 1, tileZ);
+          refreshTile(tileX + 1, tileZ);
+          refreshTile(tileX, tileZ - 1);
+          refreshTile(tileX, tileZ + 1);
           updateBlockCount();
           selectTile(tileX, tileZ);
         }
@@ -502,7 +515,7 @@
         const placementPlane = BABYLON.MeshBuilder.CreateGround('placement-picking-plane', {
           width: 200, height: 200
         }, scene);
-        placementPlane.position.y = -2.0;
+        placementPlane.position.y = 0;
         const invisiblePickMaterial = new BABYLON.StandardMaterial('invisible-pick-material', scene);
         invisiblePickMaterial.alpha = 0;
         invisiblePickMaterial.disableColorWrite = true;
@@ -522,10 +535,18 @@
           pointerStart = null;
           if (distance > 6) return;
           const rect = canvas.getBoundingClientRect();
-          const pick = scene.pick(event.clientX - rect.left, event.clientY - rect.top, mesh => mesh === placementPlane);
-          if (!pick || !pick.hit || !pick.pickedPoint) return;
-          const tileX = Math.floor(pick.pickedPoint.x + 0.5);
-          const tileZ = Math.floor(pick.pickedPoint.z + 0.5);
+          const pickX = event.clientX - rect.left;
+          const pickY = event.clientY - rect.top;
+          const terrainPick = scene.pick(pickX, pickY, mesh => mesh !== placementPlane && mesh.name.indexOf('terrain-tile-') === 0);
+          if (terrainPick && terrainPick.hit && terrainPick.pickedMesh && terrainPick.pickedMesh.metadata) {
+            const meta = terrainPick.pickedMesh.metadata;
+            selectTile(meta.tileX, meta.tileZ);
+            return;
+          }
+          const groundPick = scene.pick(pickX, pickY, mesh => mesh === placementPlane);
+          if (!groundPick || !groundPick.hit || !groundPick.pickedPoint) return;
+          const tileX = Math.floor(groundPick.pickedPoint.x + 0.5);
+          const tileZ = Math.floor(groundPick.pickedPoint.z + 0.5);
           placeOrSelectTile(tileX, tileZ);
         });
         canvas.addEventListener('pointercancel', function () { pointerStart = null; });
