@@ -610,6 +610,90 @@
           const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
           return t * t * (3 - 2 * t);
         }
+        // Two deterministic, winding rivers: one broad main river and a
+        // narrower tributary. Their centre-lines are functions of world
+        // coordinates, so they continue seamlessly into unloaded chunks.
+        const RIVERS = [
+          {
+            id: 'main-river',
+            axis: 'x',
+            center: function (x) {
+              return 9.3 + Math.sin(x * 0.018) * 4.6 + Math.sin(x * 0.047 + 1.2) * 1.0;
+            },
+            width: function (x) {
+              return 1.34 + Math.sin(x * 0.035 + 0.4) * 0.18;
+            }
+          },
+          {
+            id: 'tributary',
+            axis: 'z',
+            center: function (z) {
+              return -12.8 + Math.sin(z * 0.022 + 0.7) * 3.5 + Math.sin(z * 0.053) * 0.85;
+            },
+            width: function (z) {
+              return 0.94 + Math.sin(z * 0.04 + 0.8) * 0.14;
+            }
+          }
+        ];
+
+        function riverSurfaceHeight(river, along) {
+          const cross = river.center(along);
+          const worldX = river.axis === 'x' ? along : cross;
+          const worldZ = river.axis === 'x' ? cross : along;
+          return rawHeightAtWorld(worldX, worldZ) - 0.13;
+        }
+
+        function riverInfoAtWorld(x, z) {
+          let best = null;
+          for (const river of RIVERS) {
+            const along = river.axis === 'x' ? x : z;
+            const center = river.center(along);
+            const distance = river.axis === 'x' ? Math.abs(z - center) : Math.abs(x - center);
+            const halfWidth = river.width(along);
+            const score = distance / halfWidth;
+            if (!best || score < best.score) {
+              best = { river, along, center, distance, halfWidth, score };
+            }
+          }
+          return best;
+        }
+
+        function riverChannelHeight(x, z, rawHeight) {
+          let result = rawHeight;
+          for (const river of RIVERS) {
+            const along = river.axis === 'x' ? x : z;
+            const center = river.center(along);
+            const distance = river.axis === 'x' ? Math.abs(z - center) : Math.abs(x - center);
+            const halfWidth = river.width(along);
+            const outerBank = halfWidth + 1.05;
+            if (distance >= outerBank) continue;
+
+            const across = Math.min(1.25, distance / halfWidth);
+            const riverBed = riverSurfaceHeight(river, along) - 0.255 + 0.12 * across * across;
+            const channelBlend = 1 - smoothStep(halfWidth * 0.88, outerBank, distance);
+            const carved = rawHeight * (1 - channelBlend) + riverBed * channelBlend;
+            result = Math.min(result, carved);
+          }
+          return result;
+        }
+
+        function riverTouchesChunk(river, chunkX, chunkZ) {
+          const startX = chunkX * CHUNK_SIZE;
+          const startZ = chunkZ * CHUNK_SIZE;
+          const samples = 24;
+          for (let i = 0; i <= samples; i++) {
+            const along = (river.axis === 'x' ? startX : startZ) + CHUNK_SIZE * i / samples;
+            const center = river.center(along);
+            const reach = river.width(along) + 1.2;
+            if (river.axis === 'x') {
+              if (center + reach >= startZ && center - reach <= startZ + CHUNK_SIZE) return true;
+            } else {
+              if (center + reach >= startX && center - reach <= startX + CHUNK_SIZE) return true;
+            }
+          }
+          return false;
+        }
+
         function puddleEdgeFactor(angle) {
           return 1
             + 0.034 * Math.sin(angle * 3 + 0.45)
@@ -626,12 +710,13 @@
 
         function gridHeight(x, z) {
           const raw = rawGridHeight(x, z);
+          const riverCarved = riverChannelHeight(x, z, raw);
           const px = (x - PUDDLE.x) / PUDDLE.radiusX;
           const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
           const distance = Math.hypot(px, pz);
           const basinBlend = 1 - smoothStep(0.88, 1.45, distance);
           const basinFloor = PUDDLE.level - 0.105 + 0.095 * distance * distance;
-          return raw * (1 - basinBlend) + basinFloor * basinBlend;
+          return riverCarved * (1 - basinBlend) + basinFloor * basinBlend;
         }
         function heightAtWorld(x, z) {
           const gx = Math.floor(x);
@@ -843,12 +928,102 @@
           return mesh;
         }
 
+        function createRiverStripMesh(chunkX, chunkZ, river, isBed) {
+          if (!riverTouchesChunk(river, chunkX, chunkZ)) return null;
+
+          const startX = chunkX * CHUNK_SIZE;
+          const startZ = chunkZ * CHUNK_SIZE;
+          const alongStart = river.axis === 'x' ? startX : startZ;
+          const alongSegments = 32;
+          const acrossSegments = isBed ? 8 : 4;
+          const acrossScale = isBed ? 1.14 : 1.0;
+          const positions = [];
+          const uvs = [];
+          const indices = [];
+
+          for (let i = 0; i <= alongSegments; i++) {
+            const along = alongStart + CHUNK_SIZE * i / alongSegments;
+            const center = river.center(along);
+            const halfWidth = river.width(along);
+            const surfaceY = riverSurfaceHeight(river, along);
+            for (let j = 0; j <= acrossSegments; j++) {
+              const t = (j / acrossSegments) * 2 - 1;
+              const lateral = t * halfWidth * acrossScale;
+              const worldX = river.axis === 'x' ? along : center + lateral;
+              const worldZ = river.axis === 'x' ? center + lateral : along;
+              const y = isBed
+                ? surfaceY - 0.255 + 0.12 * t * t
+                : surfaceY + 0.004 + 0.0012 * Math.sin(along * 0.9 + t * 2.2);
+              positions.push(worldX - (startX + 0.5), y, worldZ - (startZ + 0.5));
+              uvs.push(along * 0.24, (t + 1) * 0.9);
+            }
+          }
+
+          const row = acrossSegments + 1;
+          for (let i = 0; i < alongSegments; i++) {
+            for (let j = 0; j < acrossSegments; j++) {
+              const midAlong = alongStart + CHUNK_SIZE * (i + 0.5) / alongSegments;
+              const midCenter = river.center(midAlong);
+              const midT = ((j + 0.5) / acrossSegments) * 2 - 1;
+              const midLateral = midT * river.width(midAlong) * acrossScale;
+              const midX = river.axis === 'x' ? midAlong : midCenter + midLateral;
+              const midZ = river.axis === 'x' ? midCenter + midLateral : midAlong;
+              // Assign each water/bed quad to exactly one chunk. Adjacent
+              // chunks share the same edge vertices without overlapping faces.
+              if (Math.floor(midX / CHUNK_SIZE) !== chunkX
+                || Math.floor(midZ / CHUNK_SIZE) !== chunkZ) continue;
+
+              const a = i * row + j;
+              const b = (i + 1) * row + j;
+              const cc = a + 1;
+              const d = b + 1;
+              if (river.axis === 'x') {
+                indices.push(a, cc, b, b, cc, d);
+              } else {
+                indices.push(a, b, cc, b, d, cc);
+              }
+            }
+          }
+
+          if (!indices.length) return null;
+          const mesh = new BABYLON.Mesh(
+            (isBed ? 'river-rock-and-mud-bed-' : 'river-water-') + river.id + '-' + chunkX + '-' + chunkZ,
+            scene
+          );
+          const data = new BABYLON.VertexData();
+          const normals = [];
+          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+          data.positions = positions;
+          data.indices = indices;
+          data.normals = normals;
+          data.uvs = uvs;
+          data.applyToMesh(mesh, false);
+          mesh.position.set(startX + 0.5, 0, startZ + 0.5);
+          mesh.material = isBed ? puddleBedMat : puddleWaterMaterial;
+          mesh.isPickable = false;
+          mesh.receiveShadows = isBed;
+          mesh.metadata = { feature: isBed ? 'riverbed' : 'river-water', river: river.id };
+          return mesh;
+        }
+
+        function createRiverMeshesForChunk(chunkX, chunkZ) {
+          const meshes = [];
+          for (const river of RIVERS) {
+            const bed = createRiverStripMesh(chunkX, chunkZ, river, true);
+            const water = createRiverStripMesh(chunkX, chunkZ, river, false);
+            if (bed) meshes.push(bed);
+            if (water) meshes.push(water);
+          }
+          return meshes;
+        }
+
         function addChunkToWaterReflection(mesh, chunkX, chunkZ) {
           const chunkCenterX = chunkX * CHUNK_SIZE + CHUNK_SIZE * 0.5;
           const chunkCenterZ = chunkZ * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-          if (Math.hypot(chunkCenterX - PUDDLE.x, chunkCenterZ - PUDDLE.z) < 22) {
-            puddleWaterMaterial.addToRenderList(mesh);
-          }
+          const nearPuddle = Math.hypot(chunkCenterX - PUDDLE.x, chunkCenterZ - PUDDLE.z) < 22;
+          const riverInfo = riverInfoAtWorld(chunkCenterX, chunkCenterZ);
+          const nearRiver = riverInfo.distance < 24;
+          if (nearPuddle || nearRiver) puddleWaterMaterial.addToRenderList(mesh);
         }
 
         function buildChunk(chunkX, chunkZ, detailed) {
@@ -861,15 +1036,17 @@
           const sideUVs = [];
           const topPositions = [];
           const topIndices = [];
+          const bankIndices = [];
           const topUVs = [];
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
           const isPuddleChunk = chunkX === Math.floor(PUDDLE.x / CHUNK_SIZE)
             && chunkZ === Math.floor(PUDDLE.z / CHUNK_SIZE);
-          // More subdivisions around the pond let its shoreline cutout follow
-          // the organic water shape instead of leaving square grass patches.
-          const topSegments = isPuddleChunk ? 10 : 3;
+          const isRiverChunk = RIVERS.some(river => riverTouchesChunk(river, chunkX, chunkZ));
+          // Subdivide river-side terrain so the channel edge and muddy banks
+          // follow the winding shoreline rather than forming square cutouts.
+          const topSegments = isPuddleChunk ? 10 : (isRiverChunk ? 8 : 3);
           const bladeSegments = 3;
 
           function addSide(ax, az, ah, bx, bz, bh, baseY) {
@@ -938,14 +1115,20 @@
                 for (let x = 0; x < topSegments; x++) {
                   const centerWorldX = tileX + (x + 0.5) / topSegments;
                   const centerWorldZ = tileZ + (z + 0.5) / topSegments;
-                  // Remove the grassy ground surface inside the pond. The
-                  // separate mud-and-pebble basin is the only floor below water.
+                  // Remove the grassy surface under water, and use muddy
+                  // gravel on the immediate banks rather than full green turf.
                   if (isPuddleChunk && isInsidePuddle(centerWorldX, centerWorldZ, -0.045)) continue;
+                  const riverInfo = isRiverChunk ? riverInfoAtWorld(centerWorldX, centerWorldZ) : null;
                   const a = topStart + z * row + x;
                   const b = a + 1;
                   const c = a + row;
                   const d = c + 1;
-                  topIndices.push(a, c, b, b, c, d);
+                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth * 1.10) continue;
+                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth + 0.92) {
+                    bankIndices.push(a, c, b, b, c, d);
+                  } else {
+                    topIndices.push(a, c, b, b, c, d);
+                  }
                 }
               }
               for (let i = 0; i < topSegments; i++) {
@@ -974,8 +1157,10 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  // Keep the entire water footprint free of full-height grass.
+                  // Keep water and its muddy banks free of full-height grass.
                   if (isInsidePuddle(worldX, worldZ, 0.105)) continue;
+                  const riverInfo = riverInfoAtWorld(worldX, worldZ);
+                  if (riverInfo && riverInfo.distance < riverInfo.halfWidth + 0.92) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -1014,7 +1199,11 @@
 
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
           const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
+          const bankGround = bankIndices.length
+            ? makeMesh('muddy-rocky-riverbanks-' + key, topPositions, bankIndices, topUVs, null, puddleBedMat, false)
+            : null;
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
+          const riverMeshes = createRiverMeshesForChunk(chunkX, chunkZ);
           const puddleChunkX = Math.floor(PUDDLE.x / CHUNK_SIZE);
           const puddleChunkZ = Math.floor(PUDDLE.z / CHUNK_SIZE);
           const puddle = chunkX === puddleChunkX && chunkZ === puddleChunkZ
@@ -1023,11 +1212,12 @@
           const puddleBed = chunkX === puddleChunkX && chunkZ === puddleChunkZ
             ? createPuddleBedMesh()
             : null;
-          chunks.set(key, { terrain, ground, grass, puddle, puddleBed, chunkX, chunkZ });
+          chunks.set(key, { terrain, ground, bankGround, grass, puddle, puddleBed, riverMeshes, chunkX, chunkZ });
           addChunkToWaterReflection(terrain, chunkX, chunkZ);
           addChunkToWaterReflection(ground, chunkX, chunkZ);
-          // Do not reflect the grass-blade mesh or the basin floor into the
-          // shallow water; those reflections were appearing as dark patches.
+          if (bankGround) addChunkToWaterReflection(bankGround, chunkX, chunkZ);
+          // Keep individual grass blades and river/puddle floors out of the
+          // reflection list to avoid dark silhouettes beneath transparent water.
         }
 
         function disposeChunk(key) {
@@ -1036,12 +1226,15 @@
           puddleWaterMaterial.removeFromRenderList(chunk.terrain);
           puddleWaterMaterial.removeFromRenderList(chunk.ground);
           puddleWaterMaterial.removeFromRenderList(chunk.grass);
+          if (chunk.bankGround) puddleWaterMaterial.removeFromRenderList(chunk.bankGround);
           if (chunk.puddleBed) puddleWaterMaterial.removeFromRenderList(chunk.puddleBed);
           chunk.terrain.dispose();
           chunk.ground.dispose();
+          if (chunk.bankGround) chunk.bankGround.dispose();
           chunk.grass.dispose();
           if (chunk.puddle) chunk.puddle.dispose();
           if (chunk.puddleBed) chunk.puddleBed.dispose();
+          for (const riverMesh of chunk.riverMeshes) riverMesh.dispose();
           chunks.delete(key);
         }
 
