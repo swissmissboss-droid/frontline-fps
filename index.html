@@ -187,6 +187,55 @@
         soilMat.specularPower = 18;
         soilMat.backFaceCulling = false;
 
+        function makeGrassPatternTexture() {
+          const size = 256;
+          const texture = new BABYLON.DynamicTexture('grass-covered-ground-pattern', { width: size, height: size }, scene, false);
+          const ctx = texture.getContext();
+          ctx.fillStyle = '#315a25';
+          ctx.fillRect(0, 0, size, size);
+          let seed = 284731;
+          function random() {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed / 4294967296;
+          }
+          const patches = ['#3b692a', '#426f2d', '#2b5121', '#527a32', '#365e25'];
+          for (let i = 0; i < 1900; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const radius = 2 + random() * 9;
+            ctx.fillStyle = patches[Math.floor(random() * patches.length)];
+            ctx.globalAlpha = 0.08 + random() * 0.16;
+            ctx.beginPath();
+            ctx.ellipse(x, y, radius * 1.5, radius * 0.7, random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          for (let i = 0; i < 12500; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const length = 2 + random() * 7;
+            const shades = ['rgba(115,151,65,0.45)', 'rgba(22,65,24,0.45)', 'rgba(83,125,46,0.52)', 'rgba(157,170,83,0.25)'];
+            ctx.strokeStyle = shades[Math.floor(random() * shades.length)];
+            ctx.lineWidth = 0.45 + random() * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + (random() - 0.5) * 2.2, y - length);
+            ctx.stroke();
+          }
+          texture.update(false);
+          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+          return texture;
+        }
+
+        const grassPatternTexture = makeGrassPatternTexture();
+        const grassTopMat = new BABYLON.StandardMaterial('grass-patterned-ground-top', scene);
+        grassTopMat.diffuseTexture = grassPatternTexture;
+        grassTopMat.diffuseColor = new BABYLON.Color3(0.94, 1, 0.86);
+        grassTopMat.specularColor = new BABYLON.Color3(0.035, 0.045, 0.025);
+        grassTopMat.specularPower = 10;
+        grassTopMat.backFaceCulling = false;
+
         const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
         grassMat.roughness = 0.96;
@@ -266,9 +315,12 @@
           if (chunks.has(key)) return;
           const startX = chunkX * CHUNK_SIZE;
           const startZ = chunkZ * CHUNK_SIZE;
-          const terrainPositions = [];
-          const terrainIndices = [];
-          const terrainUVs = [];
+          const sidePositions = [];
+          const sideIndices = [];
+          const sideUVs = [];
+          const topPositions = [];
+          const topIndices = [];
+          const topUVs = [];
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
@@ -276,10 +328,10 @@
           const bladeSegments = 3;
 
           function addSide(ax, az, ah, bx, bz, bh, baseY) {
-            const first = terrainPositions.length / 3;
-            terrainPositions.push(ax, ah, az, bx, bh, bz, ax, baseY, az, bx, baseY, bz);
-            terrainUVs.push(0, 0, 1, 0, 0, 1, 1, 1);
-            terrainIndices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+            const first = sidePositions.length / 3;
+            sidePositions.push(ax, ah, az, bx, bh, bz, ax, baseY, az, bx, baseY, bz);
+            sideUVs.push(0, 0, 1, 0, 0, 1, 1, 1);
+            sideIndices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
           }
 
           function addBlade(baseX, baseZ, baseY, height, width, yaw, leanX, leanZ, baseColor, random) {
@@ -326,13 +378,14 @@
                 gridHeight(tileX + 1, tileZ + 1)
               ];
               const baseY = Math.min.apply(null, corners) - 0.24;
-              const topStart = terrainPositions.length / 3;
+              const topStart = topPositions.length / 3;
               for (let z = 0; z <= topSegments; z++) {
                 const v = z / topSegments;
                 for (let x = 0; x <= topSegments; x++) {
                   const u = x / topSegments;
-                  terrainPositions.push(dx + u - 0.5, heightAtWorld(tileX + u, tileZ + v), dz + v - 0.5);
-                  terrainUVs.push(u, v);
+                  topPositions.push(dx + u - 0.5, heightAtWorld(tileX + u, tileZ + v), dz + v - 0.5);
+                  // World-space UVs keep the grass pattern continuous between tiles.
+                  topUVs.push((tileX + u) * 0.9, (tileZ + v) * 0.9);
                 }
               }
               const row = topSegments + 1;
@@ -342,7 +395,7 @@
                   const b = a + 1;
                   const c = a + row;
                   const d = c + 1;
-                  terrainIndices.push(a, c, b, b, c, d);
+                  topIndices.push(a, c, b, b, c, d);
                 }
               }
               for (let i = 0; i < topSegments; i++) {
@@ -359,17 +412,19 @@
               }
 
               const random = makeRandom(seedFor(tileX, tileZ));
-              const tuftCount = detailed ? 58 : 14;
+              // Keep the same blade coverage throughout the world. The old
+              // distant-chunk shortcut made newly generated areas look bare.
+              const tuftCount = 58;
               for (let tuft = 0; tuft < tuftCount; tuft++) {
                 const localX = random() * 0.92 - 0.46;
                 const localZ = random() * 0.92 - 0.46;
-                const blades = detailed ? (2 + Math.floor(random() * 2)) : 2;
+                const blades = 2 + Math.floor(random() * 2);
                 for (let blade = 0; blade < blades; blade++) {
                   const x = dx + localX + (random() - 0.5) * 0.018;
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  const h = (detailed ? 0.055 : 0.045) + random() * (detailed ? 0.075 : 0.045);
+                  const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
                   const leanAngle = random() * Math.PI * 2;
@@ -405,15 +460,17 @@
             return mesh;
           }
 
-          const terrain = makeMesh('ground-chunk-' + key, terrainPositions, terrainIndices, terrainUVs, null, soilMat, false);
+          const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
+          const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          chunks.set(key, { terrain, grass, chunkX, chunkZ });
+          chunks.set(key, { terrain, ground, grass, chunkX, chunkZ });
         }
 
         function disposeChunk(key) {
           const chunk = chunks.get(key);
           if (!chunk) return;
           chunk.terrain.dispose();
+          chunk.ground.dispose();
           chunk.grass.dispose();
           chunks.delete(key);
         }
