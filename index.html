@@ -2,104 +2,106 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Grass Terrain Builder — 1,000 Blocks</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>The Grasslands — Infinite World</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101713; color: #edf2e9; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #9bad87; color: #edf2e9; }
     #renderCanvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-    .topbar {
-      position: fixed; z-index: 5; top: 18px; left: 18px; right: 18px;
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-      pointer-events: none;
-    }
-    .panel {
-      pointer-events: auto; padding: 14px 17px; border: 1px solid rgba(220,236,210,.16);
-      border-radius: 10px; background: rgba(13,20,15,.78); backdrop-filter: blur(12px);
-      box-shadow: 0 10px 35px rgba(0,0,0,.24);
-    }
-    h1 { margin: 0 0 5px; font-size: 15px; letter-spacing: .12em; font-weight: 750; }
-    .sub { color: #aab8a5; font-size: 12px; }
-    .measure { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #d5e5c8; white-space: nowrap; }
-    #blockCount { margin-top: 5px; text-align: right; }
-    #terrainEditor {
-      position: fixed; z-index: 6; top: 96px; right: 18px; width: 284px;
-      padding: 14px 15px; border: 1px solid rgba(220,236,210,.18);
-      border-radius: 10px; background: rgba(13,20,15,.84);
-      box-shadow: 0 10px 35px rgba(0,0,0,.28); backdrop-filter: blur(12px);
-    }
-    #terrainEditor h2 { margin: 0 0 4px; font-size: 12px; letter-spacing: .12em; }
-    #selectedTile { color: #aab8a5; font-size: 11px; margin-bottom: 12px; }
-    .cornerGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-    .cornerControl label { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; color: #d5e5c8; }
-    .cornerControl output { color: #aab8a5; font: 10px ui-monospace, monospace; }
-    .cornerControl input { width: 100%; margin: 6px 0 0; accent-color: #9dbb75; }
-    .editorNote { margin-top: 10px; color: #899889; font-size: 10px; line-height: 1.4; }
-    .help {
-      position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%);
-      padding: 10px 15px; border-radius: 8px; border: 1px solid rgba(220,236,210,.14);
-      background: rgba(13,20,15,.76); color: #b9c5b3; font-size: 12px;
-      white-space: nowrap; backdrop-filter: blur(10px); pointer-events: none;
-    }
-    #error {
-      display: none; position: fixed; inset: 0; z-index: 20; padding: 28px;
-      align-items: center; justify-content: center; background: #101713;
-    }
+    button { font: inherit; }
+    [hidden] { display: none !important; }
+    .hud { position: fixed; z-index: 4; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+    .hudPanel { border: 1px solid rgba(238,246,224,.2); border-radius: 9px; padding: 11px 14px; background: rgba(15,27,17,.68); box-shadow: 0 8px 28px rgba(0,0,0,.16); backdrop-filter: blur(10px); }
+    .brand { font-size: 12px; letter-spacing: .17em; font-weight: 800; }
+    .sub { margin-top: 4px; color: #c0ceb7; font-size: 10px; letter-spacing: .04em; }
+    #worldStats { text-align: right; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e0ebd5; }
+    #pauseButton { pointer-events: auto; margin-top: 8px; border: 1px solid rgba(238,246,224,.25); border-radius: 7px; padding: 7px 11px; color: #eaf0e4; background: rgba(15,27,17,.6); cursor: pointer; font-size: 11px; }
+    #crosshair { position: fixed; z-index: 3; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%,-50%); pointer-events: none; }
+    #crosshair:before, #crosshair:after { content: ""; position: absolute; left: 8px; top: 1px; width: 2px; height: 16px; border-radius: 2px; background: rgba(255,255,245,.88); box-shadow: 0 0 3px rgba(0,0,0,.8); }
+    #crosshair:after { transform: rotate(90deg); }
+    .screen { position: fixed; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center; padding: 22px; background: linear-gradient(115deg, rgba(9,20,12,.72), rgba(11,25,14,.37)), rgba(8,15,9,.2); backdrop-filter: blur(5px); }
+    .screenCard { width: min(510px,100%); padding: 34px 36px; border: 1px solid rgba(221,239,206,.24); border-radius: 15px; background: rgba(13,25,16,.88); box-shadow: 0 24px 80px rgba(0,0,0,.38); }
+    .eyebrow { color: #b6d28f; font-size: 10px; font-weight: 800; letter-spacing: .22em; }
+    .screenCard h1 { margin: 12px 0 8px; color: #f0f5e9; font-size: clamp(32px,7vw,52px); line-height: .98; letter-spacing: -.055em; }
+    .screenCard p { color: #c0ceb9; font-size: 13px; line-height: 1.65; }
+    .primary { margin-top: 15px; width: 100%; border: 0; border-radius: 8px; padding: 14px 18px; background: #b2d47e; color: #182515; font-weight: 850; letter-spacing: .1em; cursor: pointer; transition: filter .15s, transform .15s; }
+    .primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 18px; margin-top: 20px; padding-top: 17px; border-top: 1px solid rgba(220,236,210,.13); color: #aab9a2; font-size: 11px; line-height: 1.7; }
+    .controls b { color: #e2ebd9; font-weight: 700; }
+    .screenNote { margin-top: 15px; color: #8f9e88 !important; font-size: 10px !important; }
+    #touchControls { display: none; position: fixed; z-index: 5; inset: 0; pointer-events: none; }
+    #joystick { position: absolute; left: 24px; bottom: 28px; width: 116px; height: 116px; border: 1px solid rgba(245,250,235,.35); border-radius: 50%; background: rgba(13,26,15,.25); pointer-events: auto; touch-action: none; }
+    #stickKnob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border: 1px solid rgba(245,250,235,.55); border-radius: 50%; background: rgba(222,238,207,.28); }
+    #jumpButton { position: absolute; right: 26px; bottom: 42px; width: 76px; height: 76px; border: 1px solid rgba(245,250,235,.4); border-radius: 50%; background: rgba(13,26,15,.52); color: #f1f6e9; font-weight: 800; font-size: 11px; letter-spacing: .1em; pointer-events: auto; touch-action: none; }
+    #lookHint { position: absolute; right: 22px; bottom: 128px; color: rgba(245,250,235,.7); font-size: 9px; letter-spacing: .12em; text-shadow: 0 1px 3px #132015; }
+    #error { display: none; position: fixed; inset: 0; z-index: 30; padding: 25px; align-items: center; justify-content: center; background: #101713; }
     #errorBox { max-width: 620px; border: 1px solid #a45b4d; border-radius: 10px; padding: 24px; background: #1c211c; }
     #errorBox h2 { margin: 0 0 10px; font-size: 18px; }
     #errorText { color: #e6aaa0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, monospace; }
-    @media (max-width: 600px) {
-      .topbar { top: 10px; left: 10px; right: 10px; }
-      .panel { padding: 11px 12px; }
-      h1 { font-size: 12px; }
-      .sub { font-size: 10px; }
-      .measure { font-size: 11px; }
-      #blockCount { font-size: 10px; }
-      #terrainEditor { top: 82px; right: 10px; width: min(270px, calc(100% - 20px)); padding: 11px 12px; }
-      .cornerGrid { gap: 7px 9px; }
-      .help { bottom: 10px; font-size: 10px; white-space: normal; width: calc(100% - 20px); text-align: center; }
+    @media (pointer:coarse), (max-width:700px) {
+      .hud { top: 9px; left: 9px; right: 9px; }
+      .hudPanel { padding: 9px 10px; }
+      .brand { font-size: 10px; }
+      .sub { font-size: 9px; }
+      #worldStats { font-size: 9px; }
+      #pauseButton { margin-top: 5px; padding: 6px 8px; font-size: 10px; }
+      #touchControls { display: block; }
+      .screenCard { padding: 27px 23px; }
+      .controls { grid-template-columns: 1fr; gap: 4px; }
     }
   </style>
 </head>
 <body>
-  <canvas id="renderCanvas" aria-label="Interactive three-dimensional 100 by 100 metre grass terrain field"></canvas>
-  <header class="topbar">
-    <div class="panel">
-      <h1>GRASS STUDY / 001</h1>
-      <div class="sub">1 m × 1 m blocks · editable terrain</div>
+  <canvas id="renderCanvas" aria-label="First-person game in an infinite grassy world"></canvas>
+  <header class="hud">
+    <div class="hudPanel">
+      <div class="brand">THE GRASSLANDS</div>
+      <div class="sub">INFINITE PROCEDURAL WORLD</div>
     </div>
-    <div class="panel">
-      <div class="measure">STARTING FIELD · 1,000 GRASS BLOCKS</div>
-      <div class="sub" id="blockCount">1,000 grass blocks</div>
+    <div class="hudPanel">
+      <div id="worldStats">X 0.5 · Z 0.5<br>GENERATING WORLD</div>
+      <button id="pauseButton" type="button">PAUSE · ESC</button>
     </div>
   </header>
-  <aside id="terrainEditor">
-    <h2>TERRAIN HEIGHT</h2>
-    <div id="selectedTile">Selected tile: 0, 0</div>
-    <div class="cornerGrid">
-      <div class="cornerControl">
-        <label for="height-back-left">Back left <output id="value-back-left">0.00 m</output></label>
-        <input id="height-back-left" type="range" min="-0.50" max="1.50" step="0.01" value="0">
+  <div id="crosshair"></div>
+  <div id="touchControls">
+    <div id="joystick"><div id="stickKnob"></div></div>
+    <div id="lookHint">DRAG TO LOOK</div>
+    <button id="jumpButton" type="button">JUMP</button>
+  </div>
+
+  <div id="startScreen" class="screen">
+    <div class="screenCard">
+      <div class="eyebrow">A WORLD WITHOUT EDGES</div>
+      <h1>THE<br>GRASSLANDS</h1>
+      <p>Spawn into a living field of grass blocks. Hills, dips, and slopes are generated as you explore. Keep walking and the world keeps growing.</p>
+      <button class="primary" id="playButton" type="button">ENTER WORLD</button>
+      <div class="controls">
+        <div><b>W A S D</b> — Move</div>
+        <div><b>MOUSE</b> — Look around</div>
+        <div><b>SPACE</b> — Jump</div>
+        <div><b>SHIFT</b> — Sprint</div>
+        <div><b>ESC</b> — Pause</div>
+        <div><b>TOUCH</b> — Joystick + drag</div>
       </div>
-      <div class="cornerControl">
-        <label for="height-back-right">Back right <output id="value-back-right">0.00 m</output></label>
-        <input id="height-back-right" type="range" min="-0.50" max="1.50" step="0.01" value="0">
-      </div>
-      <div class="cornerControl">
-        <label for="height-front-left">Front left <output id="value-front-left">0.00 m</output></label>
-        <input id="height-front-left" type="range" min="-0.50" max="1.50" step="0.01" value="0">
-      </div>
-      <div class="cornerControl">
-        <label for="height-front-right">Front right <output id="value-front-right">0.00 m</output></label>
-        <input id="height-front-right" type="range" min="-0.50" max="1.50" step="0.01" value="0">
-      </div>
+      <p class="screenNote">The terrain is generated from your position. There is no fixed map boundary.</p>
     </div>
-    <div class="editorNote">Raise or lower each corner to shape the tile. Shared corners update neighboring tiles, letting you create connected slopes.</div>
-  </aside>
-  <div class="help">CLICK TO ADD / SELECT TERRAIN TILES · EDIT CORNER HEIGHTS TO SCULPT SLOPES · DRAG TO ORBIT · SCROLL TO ZOOM</div>
-  <div id="error"><div id="errorBox"><h2>Could not create the grass preview</h2><div id="errorText"></div></div></div>
+  </div>
+
+  <div id="pauseScreen" class="screen" hidden>
+    <div class="screenCard">
+      <div class="eyebrow">WORLD PAUSED</div>
+      <h1>TAKE A<br>BREATHER.</h1>
+      <p>Your world is saved for this session. Resume exploring whenever you're ready.</p>
+      <button class="primary" id="resumeButton" type="button">RESUME</button>
+      <p class="screenNote">Press ESC to release the mouse, then choose Resume to continue.</p>
+    </div>
+  </div>
+
+  <div id="error"><div id="errorBox"><h2>Could not load the world</h2><div id="errorText"></div></div></div>
+
   <script>
     (function () {
       const errorPanel = document.getElementById('error');
@@ -121,65 +123,55 @@
           powerPreference: 'high-performance'
         });
         const scene = new BABYLON.Scene(engine);
-        scene.clearColor = new BABYLON.Color4(0.39, 0.46, 0.39, 1);
-        scene.ambientColor = new BABYLON.Color3(0.22, 0.24, 0.20);
+        scene.clearColor = new BABYLON.Color4(0.57, 0.68, 0.53, 1);
+        scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+        scene.fogDensity = 0.0025;
+        scene.fogColor = new BABYLON.Color3(0.57, 0.68, 0.53);
+        scene.ambientColor = new BABYLON.Color3(0.28, 0.31, 0.23);
 
-        const camera = new BABYLON.ArcRotateCamera(
-          'inspection-camera', -Math.PI / 2.45, 1.12, 2.35,
-          new BABYLON.Vector3(0, 0.065, 0), scene
-        );
-        camera.lowerRadiusLimit = 1.12;
-        camera.upperRadiusLimit = 90;
-        camera.radius = 42;
-        camera.lowerBetaLimit = 0.28;
-        camera.upperBetaLimit = 1.48;
-        camera.wheelDeltaPercentage = 0.012;
-        camera.panningSensibility = 75;
+        const camera = new BABYLON.UniversalCamera('player', new BABYLON.Vector3(0.5, 2, 0.5), scene);
+        camera.minZ = 0.06;
+        camera.maxZ = 82;
+        camera.fov = 1.18;
+        camera.rotation = new BABYLON.Vector3(0, 0, 0);
+        camera.keysUp = [];
+        camera.keysDown = [];
+        camera.keysLeft = [];
+        camera.keysRight = [];
+        camera.speed = 0;
+        camera.inertia = 0;
         camera.attachControl(canvas, true);
 
-        const hemi = new BABYLON.HemisphericLight('soft-sky', new BABYLON.Vector3(0.1, 1, 0.15), scene);
-        hemi.intensity = 0.78;
-        hemi.diffuse = new BABYLON.Color3(0.79, 0.85, 0.72);
-        hemi.groundColor = new BABYLON.Color3(0.20, 0.24, 0.15);
+        const skyLight = new BABYLON.HemisphericLight('sky-fill', new BABYLON.Vector3(0.15, 1, 0.12), scene);
+        skyLight.intensity = 0.88;
+        skyLight.diffuse = new BABYLON.Color3(0.82, 0.9, 0.76);
+        skyLight.groundColor = new BABYLON.Color3(0.25, 0.30, 0.19);
+        const sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.52, -1, 0.34), scene);
+        sun.position = new BABYLON.Vector3(30, 55, -20);
+        sun.intensity = 1.45;
+        sun.diffuse = new BABYLON.Color3(1, 0.94, 0.81);
 
-        const sun = new BABYLON.DirectionalLight('late-afternoon-sun', new BABYLON.Vector3(-0.55, -1.0, 0.38), scene);
-        sun.position = new BABYLON.Vector3(2.5, 4.0, -2.0);
-        sun.intensity = 2.15;
-        sun.diffuse = new BABYLON.Color3(1.0, 0.91, 0.74);
-
-        function makeGroundTexture() {
-          const size = 512;
+        function makeSoilTexture() {
+          const size = 256;
           const texture = new BABYLON.DynamicTexture('soil-grain', { width: size, height: size }, scene, false);
           const ctx = texture.getContext();
-          ctx.fillStyle = '#293820';
+          ctx.fillStyle = '#443d27';
           ctx.fillRect(0, 0, size, size);
-
-          let seed = 481516;
-          function rand() {
+          let seed = 837465;
+          function random() {
             seed = (seed * 1664525 + 1013904223) >>> 0;
             return seed / 4294967296;
           }
-
-          for (let i = 0; i < 46000; i++) {
-            const x = rand() * size;
-            const y = rand() * size;
-            const r = 0.35 + rand() * 2.3;
-            const v = Math.floor(28 + rand() * 46);
-            ctx.fillStyle = rand() > 0.53
-              ? 'rgba(' + (v + 12) + ',' + (v + 28) + ',' + (v - 5) + ',' + (0.08 + rand() * 0.2) + ')'
-              : 'rgba(' + (v + 25) + ',' + (v + 10) + ',' + (v - 3) + ',' + (0.05 + rand() * 0.14) + ')';
+          for (let i = 0; i < 14500; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const r = 0.3 + random() * 1.8;
+            const v = Math.floor(35 + random() * 47);
+            ctx.fillStyle = random() > 0.5
+              ? 'rgba(' + (v + 13) + ',' + (v + 9) + ',' + (v - 8) + ',' + (0.08 + random() * 0.18) + ')'
+              : 'rgba(' + (v + 25) + ',' + (v + 18) + ',' + (v - 2) + ',' + (0.05 + random() * 0.13) + ')';
             ctx.beginPath();
             ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          for (let i = 0; i < 180; i++) {
-            const x = rand() * size;
-            const y = rand() * size;
-            const r = 2 + rand() * 9;
-            ctx.fillStyle = 'rgba(12,22,10,' + (0.08 + rand() * 0.12) + ')';
-            ctx.beginPath();
-            ctx.ellipse(x, y, r * 1.6, r, rand() * Math.PI, 0, Math.PI * 2);
             ctx.fill();
           }
           texture.update(false);
@@ -188,416 +180,484 @@
           return texture;
         }
 
-        const soilTexture = makeGroundTexture();
-        const soilMat = new BABYLON.PBRMaterial('earth-and-root-mat', scene);
-        soilMat.albedoTexture = soilTexture;
-        soilMat.albedoColor = new BABYLON.Color3(0.82, 0.88, 0.74);
-        soilMat.roughness = 1;
-        soilMat.metallic = 0;
+        const soilTexture = makeSoilTexture();
+        const soilMat = new BABYLON.StandardMaterial('earth-block-material', scene);
+        soilMat.diffuseTexture = soilTexture;
+        soilMat.diffuseColor = new BABYLON.Color3(0.91, 0.94, 0.82);
+        soilMat.specularColor = new BABYLON.Color3(0.07, 0.07, 0.045);
+        soilMat.specularPower = 18;
+        soilMat.backFaceCulling = false;
 
-        // Terrain is generated as a flexible subdivided mesh for each tile.
-        // Every tile shares its corner heights with its neighbours.
-        const grassMat = new BABYLON.PBRMaterial('living-grass-blades', scene);
+        const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
-        grassMat.roughness = 0.92;
+        grassMat.roughness = 0.96;
         grassMat.metallic = 0;
         grassMat.useVertexColors = true;
         grassMat.backFaceCulling = false;
         grassMat.twoSidedLighting = true;
-        soilMat.backFaceCulling = false;
 
-        const shadowGenerator = new BABYLON.ShadowGenerator(1024, sun);
-        shadowGenerator.useBlurExponentialShadowMap = true;
-        shadowGenerator.blurKernel = 12;
-
-        const heights = new Map([
-          ['0,0', 0], ['1,0', 0], ['0,1', 0], ['1,1', 0]
-        ]);
-        const tiles = new Map();
-        const blockCount = document.getElementById('blockCount');
-        const selectedTileText = document.getElementById('selectedTile');
-        let selectedTile = { x: 0, z: 0 };
-
-        function vertexKey(x, z) { return x + ',' + z; }
-        function getCornerHeights(tileX, tileZ) {
-          return [
-            heights.get(vertexKey(tileX, tileZ)) || 0,
-            heights.get(vertexKey(tileX + 1, tileZ)) || 0,
-            heights.get(vertexKey(tileX, tileZ + 1)) || 0,
-            heights.get(vertexKey(tileX + 1, tileZ + 1)) || 0
-          ];
+        // Smooth, deterministic value noise means every visit to a coordinate
+        // produces the same terrain, even after its chunk has been unloaded.
+        function hashGrid(x, z) {
+          let n = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263);
+          n = Math.imul(n ^ (n >>> 13), 1274126177);
+          n ^= n >>> 16;
+          return (n >>> 0) / 4294967295 * 2 - 1;
         }
-
-        function terrainHeightAt(tileX, tileZ, localX, localZ) {
-          const h = getCornerHeights(tileX, tileZ);
-          const u = Math.max(0, Math.min(1, localX + 0.5));
-          const v = Math.max(0, Math.min(1, localZ + 0.5));
-          const back = h[0] * (1 - u) + h[1] * u;
-          const front = h[2] * (1 - u) + h[3] * u;
+        function smoothNoise(x, z) {
+          const ix = Math.floor(x);
+          const iz = Math.floor(z);
+          const fx0 = x - ix;
+          const fz0 = z - iz;
+          const fx = fx0 * fx0 * (3 - 2 * fx0);
+          const fz = fz0 * fz0 * (3 - 2 * fz0);
+          const a = hashGrid(ix, iz);
+          const b = hashGrid(ix + 1, iz);
+          const c = hashGrid(ix, iz + 1);
+          const d = hashGrid(ix + 1, iz + 1);
+          const top = a + (b - a) * fx;
+          const bottom = c + (d - c) * fx;
+          return top + (bottom - top) * fz;
+        }
+        function gridHeight(x, z) {
+          return smoothNoise(x * 0.052, z * 0.052) * 2.35
+            + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
+            + smoothNoise(x * 0.34 - 7.4, z * 0.34 + 11.8) * 0.16;
+        }
+        function heightAtWorld(x, z) {
+          const gx = Math.floor(x);
+          const gz = Math.floor(z);
+          const u = x - gx;
+          const v = z - gz;
+          const h00 = gridHeight(gx, gz);
+          const h10 = gridHeight(gx + 1, gz);
+          const h01 = gridHeight(gx, gz + 1);
+          const h11 = gridHeight(gx + 1, gz + 1);
+          const back = h00 * (1 - u) + h10 * u;
+          const front = h01 * (1 - u) + h11 * u;
           return back * (1 - v) + front * v;
         }
 
-        function ensureVertexHeight(gridX, gridZ) {
-          const key = vertexKey(gridX, gridZ);
-          if (heights.has(key)) return;
-          let bestDistance = Infinity;
-          let sum = 0;
-          let count = 0;
-          for (const [knownKey, value] of heights.entries()) {
-            const parts = knownKey.split(',');
-            const distance = Math.abs(Number(parts[0]) - gridX) + Math.abs(Number(parts[1]) - gridZ);
-            if (distance < bestDistance) {
-              bestDistance = distance;
-              sum = value;
-              count = 1;
-            } else if (distance === bestDistance) {
-              sum += value;
-              count++;
-            }
-          }
-          heights.set(key, count ? sum / count : 0);
-        }
-
-        function createTerrainMesh(tileX, tileZ) {
-          const positions = [];
-          const indices = [];
-          const uvs = [];
-          const subdivisions = 12;
-          for (let z = 0; z <= subdivisions; z++) {
-            const v = z / subdivisions;
-            const localZ = v - 0.5;
-            for (let x = 0; x <= subdivisions; x++) {
-              const u = x / subdivisions;
-              const localX = u - 0.5;
-              positions.push(localX, terrainHeightAt(tileX, tileZ, localX, localZ), localZ);
-              uvs.push(u, v);
-            }
-          }
-          const row = subdivisions + 1;
-          for (let z = 0; z < subdivisions; z++) {
-            for (let x = 0; x < subdivisions; x++) {
-              const a = z * row + x;
-              const b = a + 1;
-              const c = a + row;
-              const d = c + 1;
-              indices.push(a, c, b, b, c, d);
-            }
-          }
-
-          const corners = getCornerHeights(tileX, tileZ);
-          const baseY = Math.min(-0.12, ...corners) - 0.14;
-          function addSide(ax, az, ah, bx, bz, bh) {
-            const first = positions.length / 3;
-            positions.push(ax, ah, az, bx, bh, bz, ax, baseY, az, bx, baseY, bz);
-            uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
-            indices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
-          }
-          for (let i = 0; i < subdivisions; i++) {
-            const t0 = i / subdivisions;
-            const t1 = (i + 1) / subdivisions;
-            const x0 = t0 - 0.5;
-            const x1 = t1 - 0.5;
-            const z0 = t0 - 0.5;
-            const z1 = t1 - 0.5;
-            if (!tiles.has(tileX + ',' + (tileZ - 1))) {
-              addSide(x0, -0.5, terrainHeightAt(tileX, tileZ, x0, -0.5), x1, -0.5, terrainHeightAt(tileX, tileZ, x1, -0.5));
-            }
-            if (!tiles.has(tileX + ',' + (tileZ + 1))) {
-              addSide(x0, 0.5, terrainHeightAt(tileX, tileZ, x0, 0.5), x1, 0.5, terrainHeightAt(tileX, tileZ, x1, 0.5));
-            }
-            if (!tiles.has((tileX - 1) + ',' + tileZ)) {
-              addSide(-0.5, z0, terrainHeightAt(tileX, tileZ, -0.5, z0), -0.5, z1, terrainHeightAt(tileX, tileZ, -0.5, z1));
-            }
-            if (!tiles.has((tileX + 1) + ',' + tileZ)) {
-              addSide(0.5, z0, terrainHeightAt(tileX, tileZ, 0.5, z0), 0.5, z1, terrainHeightAt(tileX, tileZ, 0.5, z1));
-            }
-          }
-
-          const mesh = new BABYLON.Mesh('terrain-tile-' + tileX + '-' + tileZ, scene);
-          const data = new BABYLON.VertexData();
-          const normals = [];
-          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
-          data.positions = positions;
-          data.indices = indices;
-          data.normals = normals;
-          data.uvs = uvs;
-          data.applyToMesh(mesh, false);
-          mesh.position.x = tileX;
-          mesh.position.z = tileZ;
-          mesh.material = soilMat;
-          mesh.receiveShadows = true;
-          mesh.isPickable = true;
-          mesh.metadata = { tileX, tileZ };
-          return mesh;
-        }
-
-        const palette = [
-          [0.055, 0.17, 0.060], [0.075, 0.23, 0.075],
-          [0.105, 0.29, 0.085], [0.15, 0.35, 0.105],
+        const CHUNK_SIZE = 8;
+        const CHUNK_RADIUS = 2;
+        const chunks = new Map();
+        const queuedKeys = new Set();
+        let chunkQueue = [];
+        const grassPalette = [
+          [0.055, 0.18, 0.058], [0.075, 0.23, 0.067],
+          [0.105, 0.29, 0.082], [0.15, 0.35, 0.105],
           [0.20, 0.39, 0.12], [0.27, 0.43, 0.15],
           [0.34, 0.46, 0.17], [0.41, 0.47, 0.19]
         ];
 
-        function createGrassMesh(tileX, tileZ) {
-          const positions = [];
-          const indices = [];
-          const colors = [];
-          const segments = 5;
-          let randomSeed = (20260317 + tileX * 73856093 + tileZ * 19349663) >>> 0;
-          function random() {
-            randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
-            return randomSeed / 4294967296;
-          }
-          function choose(min, max) { return min + (max - min) * random(); }
-          function clampToTile(value) { return Math.max(-0.5, Math.min(0.5, value)); }
+        function seedFor(x, z) {
+          let n = Math.imul((x | 0) + 100003, 73856093) ^ Math.imul((z | 0) + 700001, 19349663);
+          return n >>> 0;
+        }
+        function makeRandom(seed) {
+          let state = seed >>> 0;
+          return function () {
+            state = (state * 1664525 + 1013904223) >>> 0;
+            return state / 4294967296;
+          };
+        }
 
-          function addBlade(baseX, baseZ, baseY, height, width, yaw, leanX, leanZ, baseColor, dryness) {
-            const first = positions.length / 3;
+        function buildChunk(chunkX, chunkZ, detailed) {
+          const key = chunkX + ',' + chunkZ;
+          if (chunks.has(key)) return;
+          const startX = chunkX * CHUNK_SIZE;
+          const startZ = chunkZ * CHUNK_SIZE;
+          const terrainPositions = [];
+          const terrainIndices = [];
+          const terrainUVs = [];
+          const grassPositions = [];
+          const grassIndices = [];
+          const grassColors = [];
+          const topSegments = 3;
+          const bladeSegments = 3;
+
+          function addSide(ax, az, ah, bx, bz, bh, baseY) {
+            const first = terrainPositions.length / 3;
+            terrainPositions.push(ax, ah, az, bx, bh, bz, ax, baseY, az, bx, baseY, bz);
+            terrainUVs.push(0, 0, 1, 0, 0, 1, 1, 1);
+            terrainIndices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+          }
+
+          function addBlade(baseX, baseZ, baseY, height, width, yaw, leanX, leanZ, baseColor, random) {
+            const first = grassPositions.length / 3;
             const sideX = Math.cos(yaw);
             const sideZ = -Math.sin(yaw);
-            const variation = choose(0.84, 1.13);
-            for (let i = 0; i <= segments; i++) {
-              const t = i / segments;
+            const variation = 0.88 + random() * 0.23;
+            for (let i = 0; i <= bladeSegments; i++) {
+              const t = i / bladeSegments;
               const curve = t * t;
-              const sway = Math.sin(t * Math.PI) * 0.0035;
+              const sway = Math.sin(t * Math.PI) * 0.0025;
               const cx = baseX + leanX * curve + leanZ * sway;
               const cz = baseZ + leanZ * curve - leanX * sway;
-              const y = baseY + 0.002 + height * t;
-              const taper = Math.pow(1 - t, 0.78);
+              const y = baseY + height * t;
+              const taper = Math.pow(1 - t, 0.82);
               const half = Math.max(0.00045, width * taper * 0.5);
-              const leftX = clampToTile(cx - sideX * half);
-              const leftZ = clampToTile(cz - sideZ * half);
-              const rightX = clampToTile(cx + sideX * half);
-              const rightZ = clampToTile(cz + sideZ * half);
-              positions.push(leftX, y, leftZ, rightX, y, rightZ);
-
-              const rootShade = 0.68 + 0.32 * t;
-              const tipShade = 0.92 + 0.12 * t;
+              grassPositions.push(cx - sideX * half, y, cz - sideZ * half);
+              grassPositions.push(cx + sideX * half, y, cz + sideZ * half);
               for (let side = 0; side < 2; side++) {
-                const edgeShade = side === 0 ? 0.96 : 1.035;
-                const factor = rootShade * tipShade * variation * edgeShade;
-                const red = baseColor[0] * factor * (1 - dryness) + 0.39 * dryness;
-                const green = baseColor[1] * factor * (1 - dryness) + 0.31 * dryness;
-                const blue = baseColor[2] * factor * (1 - dryness) + 0.12 * dryness;
-                colors.push(red, green, blue, 1);
+                const edgeShade = side === 0 ? 0.93 : 1.04;
+                const shade = (0.72 + 0.28 * t) * variation * edgeShade;
+                grassColors.push(
+                  baseColor[0] * shade,
+                  baseColor[1] * shade,
+                  baseColor[2] * shade,
+                  1
+                );
               }
-              if (i < segments) {
+              if (i < bladeSegments) {
                 const a = first + i * 2;
-                const b = a + 1;
-                const c = a + 2;
-                const d = a + 3;
-                indices.push(a, b, c, b, d, c);
+                grassIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
               }
             }
           }
 
-          for (let tuft = 0; tuft < 510; tuft++) {
-            const centerX = choose(-0.5, 0.5);
-            const centerZ = choose(-0.5, 0.5);
-            const bladesInTuft = 3 + Math.floor(random() * 3);
-            for (let blade = 0; blade < bladesInTuft; blade++) {
-              const x = clampToTile(centerX + choose(-0.012, 0.012));
-              const z = clampToTile(centerZ + choose(-0.012, 0.012));
-              const height = choose(0.075, 0.145);
-              const width = choose(0.0022, 0.0052);
-              const yaw = choose(0, Math.PI * 2);
-              const leanAngle = choose(0, Math.PI * 2);
-              const leanAmount = choose(0.008, 0.037);
-              const leanX = Math.cos(leanAngle) * leanAmount;
-              const leanZ = Math.sin(leanAngle) * leanAmount;
-              const baseColor = palette[Math.floor(random() * palette.length)];
-              const dryness = random() < 0.018 ? choose(0.35, 0.72) : 0;
-              const baseY = terrainHeightAt(tileX, tileZ, x, z);
-              addBlade(x, z, baseY, height, width, yaw, leanX, leanZ, baseColor, dryness);
+          for (let dz = 0; dz < CHUNK_SIZE; dz++) {
+            for (let dx = 0; dx < CHUNK_SIZE; dx++) {
+              const tileX = startX + dx;
+              const tileZ = startZ + dz;
+              const corners = [
+                gridHeight(tileX, tileZ),
+                gridHeight(tileX + 1, tileZ),
+                gridHeight(tileX, tileZ + 1),
+                gridHeight(tileX + 1, tileZ + 1)
+              ];
+              const baseY = Math.min.apply(null, corners) - 0.24;
+              const topStart = terrainPositions.length / 3;
+              for (let z = 0; z <= topSegments; z++) {
+                const v = z / topSegments;
+                for (let x = 0; x <= topSegments; x++) {
+                  const u = x / topSegments;
+                  terrainPositions.push(dx + u - 0.5, heightAtWorld(tileX + u, tileZ + v), dz + v - 0.5);
+                  terrainUVs.push(u, v);
+                }
+              }
+              const row = topSegments + 1;
+              for (let z = 0; z < topSegments; z++) {
+                for (let x = 0; x < topSegments; x++) {
+                  const a = topStart + z * row + x;
+                  const b = a + 1;
+                  const c = a + row;
+                  const d = c + 1;
+                  terrainIndices.push(a, c, b, b, c, d);
+                }
+              }
+              for (let i = 0; i < topSegments; i++) {
+                const t0 = i / topSegments;
+                const t1 = (i + 1) / topSegments;
+                const x0 = t0 - 0.5;
+                const x1 = t1 - 0.5;
+                const z0 = t0 - 0.5;
+                const z1 = t1 - 0.5;
+                addSide(dx + x0, dz - 0.5, heightAtWorld(tileX + t0, tileZ), dx + x1, dz - 0.5, heightAtWorld(tileX + t1, tileZ), baseY);
+                addSide(dx + x0, dz + 0.5, heightAtWorld(tileX + t0, tileZ + 1), dx + x1, dz + 0.5, heightAtWorld(tileX + t1, tileZ + 1), baseY);
+                addSide(dx - 0.5, dz + z0, heightAtWorld(tileX, tileZ + t0), dx - 0.5, dz + z1, heightAtWorld(tileX, tileZ + t1), baseY);
+                addSide(dx + 0.5, dz + z0, heightAtWorld(tileX + 1, tileZ + t0), dx + 0.5, dz + z1, heightAtWorld(tileX + 1, tileZ + t1), baseY);
+              }
+
+              const random = makeRandom(seedFor(tileX, tileZ));
+              const tuftCount = detailed ? 58 : 14;
+              for (let tuft = 0; tuft < tuftCount; tuft++) {
+                const localX = random() * 0.92 - 0.46;
+                const localZ = random() * 0.92 - 0.46;
+                const blades = detailed ? (2 + Math.floor(random() * 2)) : 2;
+                for (let blade = 0; blade < blades; blade++) {
+                  const x = dx + localX + (random() - 0.5) * 0.018;
+                  const z = dz + localZ + (random() - 0.5) * 0.018;
+                  const worldX = tileX + 0.5 + (x - dx);
+                  const worldZ = tileZ + 0.5 + (z - dz);
+                  const h = (detailed ? 0.055 : 0.045) + random() * (detailed ? 0.075 : 0.045);
+                  const w = 0.003 + random() * 0.004;
+                  const yaw = random() * Math.PI * 2;
+                  const leanAngle = random() * Math.PI * 2;
+                  const leanAmount = 0.006 + random() * 0.027;
+                  const color = grassPalette[Math.floor(random() * grassPalette.length)];
+                  const dryness = random() < 0.014 ? 0.25 + random() * 0.35 : 0;
+                  const tinted = dryness > 0
+                    ? [color[0] * (1 - dryness) + 0.33 * dryness, color[1] * (1 - dryness) + 0.27 * dryness, color[2] * (1 - dryness) + 0.10 * dryness]
+                    : color;
+                  addBlade(x, z, heightAtWorld(worldX, worldZ) + 0.006, h, w, yaw,
+                    Math.cos(leanAngle) * leanAmount, Math.sin(leanAngle) * leanAmount, tinted, random);
+                }
+              }
             }
           }
 
-          const mesh = new BABYLON.Mesh('grass-tile-' + tileX + '-' + tileZ, scene);
-          const data = new BABYLON.VertexData();
-          const normals = [];
-          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
-          data.positions = positions;
-          data.indices = indices;
-          data.normals = normals;
-          data.colors = colors;
-          data.applyToMesh(mesh, false);
-          mesh.position.x = tileX;
-          mesh.position.z = tileZ;
-          mesh.material = grassMat;
-          mesh.receiveShadows = true;
-          mesh.isPickable = false;
-          return mesh;
-        }
-
-        function refreshTile(tileX, tileZ) {
-          const tile = tiles.get(tileX + ',' + tileZ);
-          if (!tile) return;
-          if (tile.grass) shadowGenerator.removeShadowCaster(tile.grass);
-          if (tile.terrain) shadowGenerator.removeShadowCaster(tile.terrain);
-          if (tile.grass) tile.grass.dispose();
-          if (tile.terrain) tile.terrain.dispose();
-          tile.terrain = createTerrainMesh(tileX, tileZ);
-          tile.grass = createGrassMesh(tileX, tileZ);
-          shadowGenerator.addShadowCaster(tile.terrain);
-          shadowGenerator.addShadowCaster(tile.grass);
-        }
-
-        function updateBlockCount() {
-          blockCount.textContent = '1,000 starting blocks · ' + tiles.size + (tiles.size === 1 ? ' sculpted tile' : ' sculpted tiles');
-        }
-
-        function selectTile(tileX, tileZ) {
-          selectedTile = { x: tileX, z: tileZ };
-          selectedTileText.textContent = 'Selected tile: ' + tileX + ', ' + tileZ;
-          const values = [
-            ['back-left', heights.get(vertexKey(tileX, tileZ)) || 0],
-            ['back-right', heights.get(vertexKey(tileX + 1, tileZ)) || 0],
-            ['front-left', heights.get(vertexKey(tileX, tileZ + 1)) || 0],
-            ['front-right', heights.get(vertexKey(tileX + 1, tileZ + 1)) || 0]
-          ];
-          for (const [name, value] of values) {
-            document.getElementById('height-' + name).value = value.toFixed(2);
-            document.getElementById('value-' + name).textContent = value.toFixed(2) + ' m';
+          function makeMesh(name, positions, indices, uvs, colors, material, isGrass) {
+            const mesh = new BABYLON.Mesh(name, scene);
+            const vertexData = new BABYLON.VertexData();
+            const normals = [];
+            BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+            vertexData.positions = positions;
+            vertexData.indices = indices;
+            vertexData.normals = normals;
+            if (uvs) vertexData.uvs = uvs;
+            if (colors) vertexData.colors = colors;
+            vertexData.applyToMesh(mesh, false);
+            mesh.position.x = startX + 0.5;
+            mesh.position.z = startZ + 0.5;
+            mesh.material = material;
+            mesh.isPickable = false;
+            mesh.receiveShadows = !isGrass;
+            return mesh;
           }
+
+          const terrain = makeMesh('ground-chunk-' + key, terrainPositions, terrainIndices, terrainUVs, null, soilMat, false);
+          const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
+          chunks.set(key, { terrain, grass, chunkX, chunkZ });
         }
 
-        function refreshTilesAtVertex(gridX, gridZ) {
-          for (const tx of [gridX - 1, gridX]) {
-            for (const tz of [gridZ - 1, gridZ]) {
-              refreshTile(tx, tz);
+        function disposeChunk(key) {
+          const chunk = chunks.get(key);
+          if (!chunk) return;
+          chunk.terrain.dispose();
+          chunk.grass.dispose();
+          chunks.delete(key);
+        }
+
+        let currentChunkX = 999999;
+        let currentChunkZ = 999999;
+        function updateWorldChunks(force) {
+          const tileX = Math.floor(camera.position.x);
+          const tileZ = Math.floor(camera.position.z);
+          const playerChunkX = Math.floor(tileX / CHUNK_SIZE);
+          const playerChunkZ = Math.floor(tileZ / CHUNK_SIZE);
+          if (!force && playerChunkX === currentChunkX && playerChunkZ === currentChunkZ) return;
+          currentChunkX = playerChunkX;
+          currentChunkZ = playerChunkZ;
+
+          const wanted = new Set();
+          const requests = [];
+          for (let z = playerChunkZ - CHUNK_RADIUS; z <= playerChunkZ + CHUNK_RADIUS; z++) {
+            for (let x = playerChunkX - CHUNK_RADIUS; x <= playerChunkX + CHUNK_RADIUS; x++) {
+              const key = x + ',' + z;
+              wanted.add(key);
+              if (!chunks.has(key)) {
+                requests.push({ x, z, key, distance: Math.max(Math.abs(x - playerChunkX), Math.abs(z - playerChunkZ)) });
+              }
             }
           }
-        }
-
-        const cornerControls = [
-          { id: 'back-left', dx: 0, dz: 0 },
-          { id: 'back-right', dx: 1, dz: 0 },
-          { id: 'front-left', dx: 0, dz: 1 },
-          { id: 'front-right', dx: 1, dz: 1 }
-        ];
-        for (const corner of cornerControls) {
-          const input = document.getElementById('height-' + corner.id);
-          const output = document.getElementById('value-' + corner.id);
-          input.addEventListener('input', function () {
-            const gx = selectedTile.x + corner.dx;
-            const gz = selectedTile.z + corner.dz;
-            const value = Number(input.value);
-            heights.set(vertexKey(gx, gz), value);
-            output.textContent = value.toFixed(2) + ' m';
-            refreshTilesAtVertex(gx, gz);
-          });
-        }
-
-        function placeOrSelectTile(tileX, tileZ) {
-          const key = tileX + ',' + tileZ;
-          if (tiles.has(key)) {
-            selectTile(tileX, tileZ);
-            return;
+          for (const key of Array.from(chunks.keys())) {
+            if (!wanted.has(key)) disposeChunk(key);
           }
-          ensureVertexHeight(tileX, tileZ);
-          ensureVertexHeight(tileX + 1, tileZ);
-          ensureVertexHeight(tileX, tileZ + 1);
-          ensureVertexHeight(tileX + 1, tileZ + 1);
-          tiles.set(key, { x: tileX, z: tileZ, terrain: null, grass: null });
-          refreshTile(tileX, tileZ);
-          refreshTile(tileX - 1, tileZ);
-          refreshTile(tileX + 1, tileZ);
-          refreshTile(tileX, tileZ - 1);
-          refreshTile(tileX, tileZ + 1);
-          updateBlockCount();
-          selectTile(tileX, tileZ);
+          chunkQueue = requests.filter(item => !chunks.has(item.key));
+          chunkQueue.sort((a, b) => a.distance - b.distance);
+          queuedKeys.clear();
+          for (const item of chunkQueue) queuedKeys.add(item.key);
+
+          // Build the nearby ring immediately. More distant chunks are added
+          // progressively so the first view appears quickly.
+          const near = chunkQueue.filter(item => item.distance <= 1);
+          chunkQueue = chunkQueue.filter(item => item.distance > 1);
+          for (const item of near) {
+            queuedKeys.delete(item.key);
+            buildChunk(item.x, item.z, true);
+          }
+          if (chunkQueue.length) requestAnimationFrame(processChunkQueue);
         }
 
-        // Start with exactly 1,000 individual 1 × 1 m grass blocks.
-        // A single prototype supplies shared blade geometry for flat tiles,
-        // keeping the large starting field responsive. Sculpted tiles get
-        // their own updated mesh when a corner height is changed.
-        const startMinX = -20;
-        const startMinZ = -12;
-        const startColumns = 40;
-        const startRows = 25;
-        for (let z = startMinZ; z < startMinZ + startRows; z++) {
-          for (let x = startMinX; x < startMinX + startColumns; x++) {
-            tiles.set(x + ',' + z, { x, z, terrain: null, grass: null });
-            ensureVertexHeight(x, z);
-            ensureVertexHeight(x + 1, z);
-            ensureVertexHeight(x, z + 1);
-            ensureVertexHeight(x + 1, z + 1);
+        let queueWorkerActive = false;
+        function processChunkQueue() {
+          if (queueWorkerActive) return;
+          queueWorkerActive = true;
+          function step() {
+            if (chunkQueue.length) {
+              const item = chunkQueue.shift();
+              queuedKeys.delete(item.key);
+              const dx = Math.abs(item.x - currentChunkX);
+              const dz = Math.abs(item.z - currentChunkZ);
+              if (Math.max(dx, dz) <= CHUNK_RADIUS && !chunks.has(item.key)) {
+                buildChunk(item.x, item.z, false);
+              }
+              requestAnimationFrame(step);
+            } else {
+              queueWorkerActive = false;
+            }
+          }
+          requestAnimationFrame(step);
+        }
+
+        const eyeHeight = 1.68;
+        const spawnX = 0.5;
+        const spawnZ = 0.5;
+        camera.position.set(spawnX, heightAtWorld(spawnX, spawnZ) + eyeHeight, spawnZ);
+
+        const keys = new Set();
+        let jumpQueued = false;
+        let verticalSpeed = 0;
+        let airborne = false;
+        let started = false;
+        let paused = false;
+        let lastHudUpdate = 0;
+        const isTouch = window.matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
+        const worldStats = document.getElementById('worldStats');
+        const startScreen = document.getElementById('startScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
+        const moveStick = { x: 0, y: 0 };
+        let lookPointerId = null;
+        let lastLookX = 0;
+        let lastLookY = 0;
+
+        function startGame() {
+          started = true;
+          paused = false;
+          startScreen.hidden = true;
+          pauseScreen.hidden = true;
+          if (!isTouch && canvas.requestPointerLock) {
+            try { canvas.requestPointerLock(); } catch (error) { console.warn(error); }
           }
         }
-        // Build one tile's geometry, then instance it across the flat field.
-        const prototypeTerrain = createTerrainMesh(0, 0);
-        const prototypeGrass = createGrassMesh(0, 0);
-        for (const tile of tiles.values()) {
-          if (tile.x === 0 && tile.z === 0) {
-            tile.terrain = prototypeTerrain;
-            tile.grass = prototypeGrass;
-          } else {
-            tile.terrain = prototypeTerrain.clone('terrain-tile-' + tile.x + '-' + tile.z);
-            tile.grass = prototypeGrass.clone('grass-tile-' + tile.x + '-' + tile.z);
-            tile.terrain.position.x = tile.x;
-            tile.terrain.position.z = tile.z;
-            tile.grass.position.x = tile.x;
-            tile.grass.position.z = tile.z;
-            tile.terrain.metadata = { tileX: tile.x, tileZ: tile.z };
-            tile.grass.metadata = { tileX: tile.x, tileZ: tile.z };
-          }
-          tile.terrain.isPickable = true;
-          tile.grass.isPickable = false;
-          tile.terrain.receiveShadows = true;
-          tile.grass.receiveShadows = true;
-          shadowGenerator.addShadowCaster(tile.terrain);
-          shadowGenerator.addShadowCaster(tile.grass);
+        function pauseGame() {
+          if (!started) return;
+          paused = true;
+          pauseScreen.hidden = false;
+          if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         }
-        selectTile(0, 0);
-        updateBlockCount();
+        document.getElementById('playButton').addEventListener('click', startGame);
+        document.getElementById('resumeButton').addEventListener('click', startGame);
+        document.getElementById('pauseButton').addEventListener('click', pauseGame);
+        document.addEventListener('pointerlockchange', function () {
+          if (started && !isTouch && document.pointerLockElement !== canvas && !paused) {
+            paused = true;
+            pauseScreen.hidden = false;
+          }
+        });
 
-        const placementPlane = BABYLON.MeshBuilder.CreateGround('placement-picking-plane', {
-          width: 200, height: 200
-        }, scene);
-        placementPlane.position.y = 0;
-        const invisiblePickMaterial = new BABYLON.StandardMaterial('invisible-pick-material', scene);
-        invisiblePickMaterial.alpha = 0;
-        invisiblePickMaterial.disableColorWrite = true;
-        invisiblePickMaterial.disableDepthWrite = true;
-        placementPlane.material = invisiblePickMaterial;
-        placementPlane.isPickable = true;
-        placementPlane.isVisible = true;
+        document.addEventListener('keydown', function (event) {
+          if (event.code === 'Space' || event.code.indexOf('Arrow') === 0) event.preventDefault();
+          keys.add(event.code);
+          if (event.code === 'Space' && !event.repeat) jumpQueued = true;
+          if (event.code === 'Escape' && started && !paused && !isTouch && !document.pointerLockElement) pauseGame();
+        });
+        document.addEventListener('keyup', function (event) { keys.delete(event.code); });
+        window.addEventListener('blur', function () { keys.clear(); moveStick.x = 0; moveStick.y = 0; });
 
-        let pointerStart = null;
+        document.addEventListener('mousemove', function (event) {
+          if (!started || paused || document.pointerLockElement !== canvas) return;
+          camera.rotation.y += event.movementX * 0.0022;
+          camera.rotation.x += event.movementY * 0.0022;
+          camera.rotation.x = Math.max(-1.38, Math.min(1.38, camera.rotation.x));
+        });
+
         canvas.addEventListener('pointerdown', function (event) {
-          if (event.button !== 0) return;
-          pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        });
-        canvas.addEventListener('pointerup', function (event) {
-          if (!pointerStart || event.button !== 0 || event.pointerId !== pointerStart.id) return;
-          const distance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
-          pointerStart = null;
-          if (distance > 6) return;
-          const rect = canvas.getBoundingClientRect();
-          const pickX = event.clientX - rect.left;
-          const pickY = event.clientY - rect.top;
-          const terrainPick = scene.pick(pickX, pickY, mesh => mesh !== placementPlane && mesh.name.indexOf('terrain-tile-') === 0);
-          if (terrainPick && terrainPick.hit && terrainPick.pickedMesh && terrainPick.pickedMesh.metadata) {
-            const meta = terrainPick.pickedMesh.metadata;
-            selectTile(meta.tileX, meta.tileZ);
-            return;
+          if (event.pointerType !== 'touch' || !started || paused) return;
+          if (event.clientX > window.innerWidth * 0.42) {
+            lookPointerId = event.pointerId;
+            lastLookX = event.clientX;
+            lastLookY = event.clientY;
+            try { canvas.setPointerCapture(event.pointerId); } catch (error) {}
           }
-          const groundPick = scene.pick(pickX, pickY, mesh => mesh === placementPlane);
-          if (!groundPick || !groundPick.hit || !groundPick.pickedPoint) return;
-          const tileX = Math.floor(groundPick.pickedPoint.x + 0.5);
-          const tileZ = Math.floor(groundPick.pickedPoint.z + 0.5);
-          placeOrSelectTile(tileX, tileZ);
         });
-        canvas.addEventListener('pointercancel', function () { pointerStart = null; });
+        canvas.addEventListener('pointermove', function (event) {
+          if (event.pointerType !== 'touch' || event.pointerId !== lookPointerId || paused) return;
+          const dx = event.clientX - lastLookX;
+          const dy = event.clientY - lastLookY;
+          lastLookX = event.clientX;
+          lastLookY = event.clientY;
+          camera.rotation.y += dx * 0.006;
+          camera.rotation.x = Math.max(-1.38, Math.min(1.38, camera.rotation.x + dy * 0.006));
+        });
+        function releaseLook(event) {
+          if (event.pointerId === lookPointerId) lookPointerId = null;
+        }
+        canvas.addEventListener('pointerup', releaseLook);
+        canvas.addEventListener('pointercancel', releaseLook);
 
-        // Very subtle ambient fill prevents the lower blades from becoming black.
-        // Very subtle ambient fill prevents the lower blades from becoming black.
-        scene.imageProcessingConfiguration.toneMappingEnabled = true;
-        scene.imageProcessingConfiguration.exposure = 1.05;
-        scene.imageProcessingConfiguration.contrast = 1.12;
+        const joystick = document.getElementById('joystick');
+        const stickKnob = document.getElementById('stickKnob');
+        let movePointerId = null;
+        let stickCenter = null;
+        function updateStick(event) {
+          if (event.pointerId !== movePointerId || !stickCenter) return;
+          const dx = event.clientX - stickCenter.x;
+          const dy = event.clientY - stickCenter.y;
+          const distance = Math.hypot(dx, dy);
+          const scale = distance > 42 ? 42 / distance : 1;
+          const px = dx * scale;
+          const py = dy * scale;
+          moveStick.x = px / 42;
+          moveStick.y = py / 42;
+          stickKnob.style.transform = 'translate(' + px + 'px,' + py + 'px)';
+        }
+        joystick.addEventListener('pointerdown', function (event) {
+          if (!started || paused) return;
+          event.preventDefault();
+          movePointerId = event.pointerId;
+          const rect = joystick.getBoundingClientRect();
+          stickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          try { joystick.setPointerCapture(event.pointerId); } catch (error) {}
+          updateStick(event);
+        });
+        joystick.addEventListener('pointermove', updateStick);
+        function releaseStick(event) {
+          if (event.pointerId !== movePointerId) return;
+          movePointerId = null;
+          moveStick.x = 0;
+          moveStick.y = 0;
+          stickKnob.style.transform = 'translate(0,0)';
+        }
+        joystick.addEventListener('pointerup', releaseStick);
+        joystick.addEventListener('pointercancel', releaseStick);
+        const jumpButton = document.getElementById('jumpButton');
+        jumpButton.addEventListener('pointerdown', function (event) {
+          event.preventDefault();
+          if (started && !paused) jumpQueued = true;
+        });
 
-        engine.runRenderLoop(function () { scene.render(); });
+        // Spawn in the world and keep the ground streaming around the player.
+        updateWorldChunks(true);
+        if (chunkQueue.length) processChunkQueue();
+
+        engine.runRenderLoop(function () {
+          const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
+          if (started && !paused) {
+            const forwardInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0)
+              - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - moveStick.y;
+            const rightInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0)
+              - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + moveStick.x;
+            const inputLength = Math.hypot(forwardInput, rightInput);
+            const moveScale = inputLength > 1 ? 1 / inputLength : 1;
+            const forward = forwardInput * moveScale;
+            const right = rightInput * moveScale;
+            const yaw = camera.rotation.y;
+            const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.1 : 4.5);
+            camera.position.x += (Math.sin(yaw) * forward + Math.cos(yaw) * right) * speed * dt;
+            camera.position.z += (Math.cos(yaw) * forward - Math.sin(yaw) * right) * speed * dt;
+
+            const groundY = heightAtWorld(camera.position.x, camera.position.z);
+            if (jumpQueued && !airborne) {
+              verticalSpeed = 6.4;
+              airborne = true;
+            }
+            jumpQueued = false;
+            if (airborne) {
+              camera.position.y += verticalSpeed * dt;
+              verticalSpeed -= 17.5 * dt;
+              if (camera.position.y <= groundY + eyeHeight) {
+                camera.position.y = groundY + eyeHeight;
+                verticalSpeed = 0;
+                airborne = false;
+              }
+            } else {
+              camera.position.y = groundY + eyeHeight;
+            }
+            updateWorldChunks(false);
+          }
+
+          if (performance.now() - lastHudUpdate > 120) {
+            const x = camera.position.x;
+            const z = camera.position.z;
+            worldStats.innerHTML = 'X ' + x.toFixed(1) + ' · Z ' + z.toFixed(1)
+              + '<br>ELEVATION ' + (camera.position.y - eyeHeight).toFixed(1) + ' m · ' + chunks.size + ' CHUNKS';
+            lastHudUpdate = performance.now();
+          }
+          scene.render();
+        });
+
         window.addEventListener('resize', function () { engine.resize(); });
       } catch (error) {
         showError(error);
