@@ -101,6 +101,11 @@ let wasCrouching = false;
 let savedBaseY = 1.7;
 let playerX = 0;
 let playerZ = -35;
+let playerYaw = 0;
+let playerPitch = 0;
+let lastCompassText = "";
+let lastPromptText = "";
+let interactionRefreshTimer = 0;
 const collisionRects: CollisionRect[] = [];
 const treeBlockers: Array<{ x: number; z: number; radius: number }> = [];
 const pressedKeys = new Set<string>();
@@ -159,7 +164,7 @@ function saveSettings(): void {
   }
   if (camera) camera.angularSensibility = settings.sensitivity;
   if (engine) {
-    const scale = settings.quality === "low" ? 1.45 : settings.quality === "high" ? 0.78 : 1;
+    const scale = settings.quality === "low" ? 1.7 : settings.quality === "high" ? 1 : 1.25;
     engine.setHardwareScalingLevel(scale);
   }
   ui.settingsPanel.classList.add("hidden");
@@ -538,15 +543,14 @@ function openDialogue(speaker: string, lines: string[], onDone: () => void): voi
   currentDialogue = lines;
   dialogueIndex = 0;
   dialogueDone = onDone;
-  camera.detachControl();
+  pressedKeys.clear();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   ui.dialogueSpeaker.textContent = speaker;
   ui.dialogueLine.textContent = lines[0] ?? "";
   ui.dialogueLine.classList.toggle("hidden", !settings.subtitles);
   ui.dialogue.classList.remove("hidden");
   ui.dialogueNext.innerHTML = lines.length > 1 ? 'Continue <span>›</span>' : 'Close <span>›</span>';
-}
-
-function advanceDialogue(): void {
+}function advanceDialogue(): void {
   if (!dialogueActive) return;
   dialogueIndex++;
   if (dialogueIndex < currentDialogue.length) {
@@ -559,10 +563,8 @@ function advanceDialogue(): void {
   const done = dialogueDone;
   dialogueDone = null;
   done?.();
-  if (camera && missionActive && !paused) camera.attachControl(canvas, true);
-}
-
-function nearestInteractable(): Interactable | null {
+  if (camera && missionActive && !paused) showToast("Click the scene to capture the mouse.");
+}function nearestInteractable(): Interactable | null {
   if (!camera) return null;
   let nearest: Interactable | null = null;
   let nearestDistance = 3.25;
@@ -587,7 +589,8 @@ function finishMission(): void {
   if (!missionActive) return;
   missionActive = false;
   paused = true;
-  camera?.detachControl();
+  pressedKeys.clear();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   ui.prompt.classList.add("hidden");
   ui.hud.classList.add("hidden");
   ui.complete.classList.remove("hidden");
@@ -596,17 +599,15 @@ function finishMission(): void {
   } catch {
     // Completion screen can still be shown without persistent storage.
   }
-}
-
-function startEngineIfNeeded(): void {
+}function startEngineIfNeeded(): void {
   if (engine && scene && camera) return;
 
-  engine = new Engine(canvas, true, {
-    antialias: true,
-    stencil: true,
+  engine = new Engine(canvas, false, {
+    antialias: false,
+    stencil: false,
     preserveDrawingBuffer: false,
     powerPreference: "high-performance",
-    adaptToDeviceRatio: true
+    adaptToDeviceRatio: false
   });
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.48, 0.55, 0.57, 1);
@@ -625,21 +626,21 @@ function startEngineIfNeeded(): void {
   sun.position = new Vector3(35, 60, -25);
   sun.intensity = 1.2;
 
-  camera = new UniversalCamera("player-camera", new Vector3(0, 1.7, -35), scene);
-  camera.setTarget(new Vector3(0, 1.7, -25));
-  camera.attachControl(canvas, true);
-  // Mouse-look stays on Babylon's camera; keyboard movement is handled by
-  // our own window-level controller so it works even when the canvas loses focus.
+  camera = new UniversalCamera("player-camera", new Vector3(0, 1.65, -35), scene);
+  camera.rotation.set(0, 0, 0);
   camera.keysUp = [];
   camera.keysDown = [];
   camera.keysLeft = [];
   camera.keysRight = [];
-  camera.angularSensibility = settings.sensitivity;
   camera.checkCollisions = false;
   camera.applyGravity = false;
 
+  // The camera does not attach Babylon input handlers. Pointer-lock mouse-look
+  // and keyboard movement are controlled by our own small event listeners.
   playerX = 0;
   playerZ = -35;
+  playerYaw = 0;
+  playerPitch = 0;
 
   // Movement uses lightweight, predictable 2D blockers instead of the engine's
   // recursive mesh-collision solver. This keeps input responsive under pointer lock.
@@ -649,7 +650,7 @@ function startEngineIfNeeded(): void {
     if (scene) scene.render();
   });
   window.addEventListener("resize", () => engine?.resize());
-  const scale = settings.quality === "low" ? 1.45 : settings.quality === "high" ? 0.78 : 1;
+  const scale = settings.quality === "low" ? 1.7 : settings.quality === "high" ? 1 : 1.25;
   engine.setHardwareScalingLevel(scale);
   ui.loading.classList.add("hidden");
 }
@@ -657,22 +658,24 @@ function startEngineIfNeeded(): void {
 function resetPlayerForStage(stage: number): void {
   if (!camera) return;
   const spawns = [
-    new Vector3(0, 1.7, -35),
-    new Vector3(-12, 1.7, 10),
-    new Vector3(12, 1.7, 8),
-    new Vector3(0, 1.7, 20)
+    new Vector3(0, 1.65, -35),
+    new Vector3(-12, 1.65, 10),
+    new Vector3(12, 1.65, 8),
+    new Vector3(0, 1.65, 20)
   ];
   camera.position.copyFrom(spawns[stage] ?? spawns[0]);
   playerX = camera.position.x;
   playerZ = camera.position.z;
+  playerYaw = 0;
+  playerPitch = 0;
   camera.rotation.set(0, 0, 0);
-  camera.setTarget(camera.position.add(new Vector3(0, 0, 10)));
   jumpVelocity = 0;
   jumpHeight = 0;
   pressedKeys.clear();
-}
-
-function beginDeployment(resume: boolean): void {
+  interactionRefreshTimer = 0;
+  lastCompassText = "";
+  lastPromptText = "";
+}function beginDeployment(resume: boolean): void {
   difficulty = ui.difficulty.value as Difficulty;
   if (resume) {
     const saved = loadSavedGame();
@@ -698,45 +701,35 @@ function beginDeployment(resume: boolean): void {
   ui.pause.classList.add("hidden");
   ui.hud.classList.remove("hidden");
   ui.dialogue.classList.add("hidden");
-  camera?.attachControl(canvas, true);
   canvas.focus();
-  showToast("Deployment started. Press E when an interaction prompt appears.");
-}
-
-function updateFrame(): void {
+  showToast("Click the scene to capture the mouse. WASD moves; E interacts.");
+}function updateFrame(): void {
   if (!camera || !scene || !missionActive) return;
 
-  const dt = Math.min((engine?.getDeltaTime() ?? 16.67) / 1000, 0.033);
+  const dt = Math.min((engine?.getDeltaTime() ?? 16.67) / 1000, 0.025);
   const sprinting = pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight");
   crouching = pressedKeys.has("ControlLeft") || pressedKeys.has("ControlRight");
-  wasCrouching = crouching;
 
-  // Derive movement from the camera yaw. Movement is stepped separately on X/Z
-  // and checked against simple static blockers, avoiding recursive mesh collision.
-  const forward = camera.getDirection(Vector3.Forward());
-  forward.y = 0;
-  if (forward.lengthSquared() > 0.0001) forward.normalize();
-  const right = Vector3.Cross(Vector3.Up(), forward).normalize();
-  const movement = Vector3.Zero();
+  // Scalar movement avoids the engine collision solver and camera input system.
+  const forwardInput = (pressedKeys.has("KeyW") ? 1 : 0) - (pressedKeys.has("KeyS") ? 1 : 0);
+  const sideInput = (pressedKeys.has("KeyD") ? 1 : 0) - (pressedKeys.has("KeyA") ? 1 : 0);
+  const inputLength = Math.hypot(forwardInput, sideInput);
 
-  if (pressedKeys.has("KeyW")) movement.addInPlace(forward);
-  if (pressedKeys.has("KeyS")) movement.subtractInPlace(forward);
-  if (pressedKeys.has("KeyD")) movement.addInPlace(right);
-  if (pressedKeys.has("KeyA")) movement.subtractInPlace(right);
+  if (inputLength > 0) {
+    const f = forwardInput / inputLength;
+    const r = sideInput / inputLength;
+    const sinYaw = Math.sin(playerYaw);
+    const cosYaw = Math.cos(playerYaw);
+    const speed = crouching ? 1.8 : sprinting ? 5.4 : 3.2;
+    const dx = (sinYaw * f + cosYaw * r) * speed * dt;
+    const dz = (cosYaw * f - sinYaw * r) * speed * dt;
 
-  if (movement.lengthSquared() > 0.0001) {
-    movement.normalize();
-    const moveSpeed = crouching ? 1.8 : sprinting ? 5.4 : 3.2;
-    movement.scaleInPlace(moveSpeed * dt);
-
-    const nextX = playerX + movement.x;
+    const nextX = playerX + dx;
     if (!isPositionBlocked(nextX, playerZ)) playerX = nextX;
-
-    const nextZ = playerZ + movement.z;
+    const nextZ = playerZ + dz;
     if (!isPositionBlocked(playerX, nextZ)) playerZ = nextZ;
   }
 
-  // Lightweight jump arc; there is no per-frame physics collision traversal.
   if (jumpVelocity !== 0 || jumpHeight > 0) {
     jumpVelocity -= 11.5 * dt;
     jumpHeight += jumpVelocity * dt;
@@ -746,58 +739,65 @@ function updateFrame(): void {
     }
   }
 
-  const eyeHeight = crouching ? 1.2 : 1.65;
-  camera.position.set(playerX, eyeHeight + jumpHeight, playerZ);
+  camera.position.set(playerX, (crouching ? 1.2 : 1.65) + jumpHeight, playerZ);
+  camera.rotation.set(playerPitch, playerYaw, 0);
 
-  const direction = camera.getDirection(Vector3.Forward());
-  const heading = (Math.atan2(direction.x, direction.z) * 180 / Math.PI + 360) % 360;
+  const heading = (playerYaw * 180 / Math.PI + 360) % 360;
+  const roundedHeading = Math.round(heading);
   const cardinal = heading < 45 || heading >= 315 ? "N" : heading < 135 ? "E" : heading < 225 ? "S" : "W";
-  ui.compass.innerHTML = `${cardinal} <span>${String(Math.round(heading)).padStart(3, "0")}°</span>`;
+  const compassText = `${cardinal} <span>${String(roundedHeading).padStart(3, "0")}°</span>`;
+  if (compassText !== lastCompassText) {
+    ui.compass.innerHTML = compassText;
+    lastCompassText = compassText;
+  }
 
   if (!dialogueActive && !paused) {
-    const nearest = nearestInteractable();
-    if (nearest) {
-      ui.prompt.textContent = nearest.label;
-      ui.prompt.classList.remove("hidden");
-    } else {
-      ui.prompt.classList.add("hidden");
+    interactionRefreshTimer -= dt;
+    if (interactionRefreshTimer <= 0) {
+      interactionRefreshTimer = 0.12;
+      const nearest = nearestInteractable();
+      const promptText = nearest?.label ?? "";
+      if (promptText !== lastPromptText) {
+        lastPromptText = promptText;
+        if (promptText) {
+          ui.prompt.textContent = promptText;
+          ui.prompt.classList.remove("hidden");
+        } else {
+          ui.prompt.classList.add("hidden");
+        }
+      }
     }
-    if (currentStage === 3 && exitMarker && Vector3.Distance(camera.position, exitMarker.position) < 3.4) {
-      finishMission();
+    if (currentStage === 3 && exitMarker) {
+      const dx = playerX - exitMarker.position.x;
+      const dz = playerZ - exitMarker.position.z;
+      if (dx * dx + dz * dz < 3.4 * 3.4) finishMission();
     }
   }
-}
-
-function pauseGame(): void {
+}function pauseGame(): void {
   if (!missionActive || dialogueActive || paused) return;
   paused = true;
   pressedKeys.clear();
-  camera?.detachControl();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   ui.pause.classList.remove("hidden");
   ui.prompt.classList.add("hidden");
-}
-
-function resumeGame(): void {
+}function resumeGame(): void {
   paused = false;
   ui.pause.classList.add("hidden");
-  camera?.attachControl(canvas, true);
   canvas.focus();
-}
-
-function returnToMenu(): void {
+  void canvas.requestPointerLock?.();
+}function returnToMenu(): void {
   missionActive = false;
   paused = false;
   dialogueActive = false;
-  camera?.detachControl();
+  pressedKeys.clear();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   ui.pause.classList.add("hidden");
   ui.hud.classList.add("hidden");
   ui.complete.classList.add("hidden");
   ui.dialogue.classList.add("hidden");
   ui.main.classList.remove("hidden");
   refreshContinueButton();
-}
-
-function refreshContinueButton(): void {
+}function refreshContinueButton(): void {
   const saved = loadSavedGame();
   if (saved && saved.stage > 0 && !saved.complete) ui.continue.classList.remove("hidden");
   else ui.continue.classList.add("hidden");
@@ -817,10 +817,30 @@ function setupEvents(): void {
   ui.replay.addEventListener("click", () => beginDeployment(false));
   ui.completeMenu.addEventListener("click", returnToMenu);
 
+  canvas.tabIndex = 0;
   canvas.addEventListener("click", () => {
     if (missionActive && !paused && !dialogueActive && document.pointerLockElement !== canvas) {
-      void canvas.requestPointerLock?.();
+      const result = canvas.requestPointerLock?.();
+      if (result && typeof result.catch === "function") {
+        result.catch(() => showToast("Mouse capture was blocked. Click the game again to retry."));
+      }
     }
+  });
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement !== canvas) pressedKeys.clear();
+  });
+  document.addEventListener("pointerlockerror", () => {
+    showToast("Mouse capture failed. Click inside the game to retry.");
+  });
+
+  window.addEventListener("mousemove", (event) => {
+    if (document.pointerLockElement !== canvas || !missionActive || paused || dialogueActive) return;
+    const sensitivity = Math.max(1000, settings.sensitivity);
+    playerYaw += event.movementX / sensitivity;
+    playerPitch += event.movementY / sensitivity;
+    playerPitch = Math.max(-1.42, Math.min(1.42, playerPitch));
   });
 
   window.addEventListener("keydown", (event) => {
@@ -830,7 +850,6 @@ function setupEvents(): void {
         event.preventDefault();
       }
     }
-
     if (event.code === "Escape") {
       if (missionActive && !dialogueActive && !paused) pauseGame();
       return;
@@ -854,9 +873,7 @@ function setupEvents(): void {
     pressedKeys.clear();
     if (missionActive && !paused && !dialogueActive) pauseGame();
   });
-}
-
-loadSettings();
+}loadSettings();
 setupEvents();
 refreshContinueButton();
 ui.loading.classList.add("hidden");
