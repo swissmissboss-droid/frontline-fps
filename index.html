@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Grass Study — 1 × 1 m</title>
+  <title>Grass Terrain Builder — 100 × 100 m</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
@@ -64,15 +64,15 @@
   </style>
 </head>
 <body>
-  <canvas id="renderCanvas" aria-label="Interactive three-dimensional one metre grass patch"></canvas>
+  <canvas id="renderCanvas" aria-label="Interactive three-dimensional 100 by 100 metre grass terrain field"></canvas>
   <header class="topbar">
     <div class="panel">
       <h1>GRASS STUDY / 001</h1>
-      <div class="sub">Procedural close-up · natural blade geometry</div>
+      <div class="sub">10,000 m² grass field · editable terrain</div>
     </div>
     <div class="panel">
-      <div class="measure">BLOCK SIZE · 1.00 m × 1.00 m</div>
-      <div class="sub" id="blockCount">1 block placed</div>
+      <div class="measure">STARTING FIELD · 100 m × 100 m</div>
+      <div class="sub" id="blockCount">10,000 m² grass field</div>
     </div>
   </header>
   <aside id="terrainEditor">
@@ -98,7 +98,7 @@
     </div>
     <div class="editorNote">Raise or lower each corner to shape the tile. Shared corners update neighboring tiles, letting you create connected slopes.</div>
   </aside>
-  <div class="help">CLICK EMPTY GRID TO PLACE · CLICK A TILE TO EDIT · DRAG TO ORBIT · SCROLL TO ZOOM</div>
+  <div class="help">CLICK TO ADD / SELECT TERRAIN TILES · EDIT CORNER HEIGHTS TO SCULPT SLOPES · DRAG TO ORBIT · SCROLL TO ZOOM</div>
   <div id="error"><div id="errorBox"><h2>Could not create the grass preview</h2><div id="errorText"></div></div></div>
   <script>
     (function () {
@@ -129,7 +129,8 @@
           new BABYLON.Vector3(0, 0.065, 0), scene
         );
         camera.lowerRadiusLimit = 1.12;
-        camera.upperRadiusLimit = 30;
+        camera.upperRadiusLimit = 180;
+        camera.radius = 92;
         camera.lowerBetaLimit = 0.28;
         camera.upperBetaLimit = 1.48;
         camera.wheelDeltaPercentage = 0.012;
@@ -204,6 +205,44 @@
         grassMat.backFaceCulling = false;
         grassMat.twoSidedLighting = true;
         soilMat.backFaceCulling = false;
+
+        // One lightweight 100 × 100 m grass surface avoids creating
+        // ten thousand expensive meshes just to fill the starting world.
+        const fieldTexture = new BABYLON.DynamicTexture('100m-grass-field-texture', { width: 1024, height: 1024 }, scene, false);
+        const fieldCtx = fieldTexture.getContext();
+        fieldCtx.fillStyle = '#315b25';
+        fieldCtx.fillRect(0, 0, 1024, 1024);
+        let fieldSeed = 100100;
+        function fieldRandom() {
+          fieldSeed = (fieldSeed * 1664525 + 1013904223) >>> 0;
+          return fieldSeed / 4294967296;
+        }
+        for (let i = 0; i < 150000; i++) {
+          const x = fieldRandom() * 1024;
+          const y = fieldRandom() * 1024;
+          const green = Math.floor(65 + fieldRandom() * 85);
+          fieldCtx.strokeStyle = fieldRandom() > 0.5
+            ? 'rgba(125,' + green + ',55,0.28)'
+            : 'rgba(18,' + Math.floor(green * 0.72) + ',18,0.30)';
+          fieldCtx.lineWidth = 0.5 + fieldRandom() * 1.4;
+          fieldCtx.beginPath();
+          fieldCtx.moveTo(x, y);
+          fieldCtx.lineTo(x + (fieldRandom() - 0.5) * 5, y - 2 - fieldRandom() * 8);
+          fieldCtx.stroke();
+        }
+        fieldTexture.update(false);
+        fieldTexture.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
+        fieldTexture.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+        const fieldMaterial = new BABYLON.StandardMaterial('100m-grass-field-material', scene);
+        fieldMaterial.diffuseTexture = fieldTexture;
+        fieldMaterial.specularColor = new BABYLON.Color3(0.04, 0.06, 0.03);
+        const fieldSurface = BABYLON.MeshBuilder.CreateGround('100m-grass-field', {
+          width: 100, height: 100, subdivisions: 1
+        }, scene);
+        fieldSurface.position.y = -0.285;
+        fieldSurface.material = fieldMaterial;
+        fieldSurface.isPickable = false;
+        fieldSurface.receiveShadows = true;
 
         const shadowGenerator = new BABYLON.ShadowGenerator(1024, sun);
         shadowGenerator.useBlurExponentialShadowMap = true;
@@ -442,7 +481,7 @@
         }
 
         function updateBlockCount() {
-          blockCount.textContent = tiles.size + (tiles.size === 1 ? ' block placed' : ' blocks placed');
+          blockCount.textContent = '100 × 100 m field · ' + tiles.size + (tiles.size === 1 ? ' sculpted tile' : ' sculpted tiles');
         }
 
         function selectTile(tileX, tileZ) {
