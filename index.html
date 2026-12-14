@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>The Grasslands — Infinite World</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/materialsLibrary/babylon.waterMaterial.js"></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -236,6 +237,71 @@
         grassTopMat.specularPower = 10;
         grassTopMat.backFaceCulling = false;
 
+        function makeWaterNormalTexture() {
+          const size = 256;
+          const texture = new BABYLON.DynamicTexture('puddle-ripple-normal-map', { width: size, height: size }, scene, false);
+          const ctx = texture.getContext();
+          const pixels = ctx.createImageData(size, size);
+          const tau = Math.PI * 2;
+          function wave(u, v) {
+            return Math.sin(tau * (u * 4 + 0.34 * Math.sin(tau * v * 2)))
+              * 0.38
+              + Math.cos(tau * (v * 5 - 0.22 * Math.sin(tau * u * 3))) * 0.29
+              + Math.sin(tau * (u * 7 + v * 6)) * 0.12
+              + Math.cos(tau * (u * 2 - v * 3)) * 0.21;
+          }
+          const step = 1 / size;
+          for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+              const u = x / size;
+              const v = y / size;
+              const dx = (wave(u + step, v) - wave(u - step, v)) / (2 * step);
+              const dy = (wave(u, v + step) - wave(u, v - step)) / (2 * step);
+              let nx = -dx * 0.012;
+              let ny = -dy * 0.012;
+              let nz = 1;
+              const length = Math.hypot(nx, ny, nz);
+              nx /= length; ny /= length; nz /= length;
+              const index = (y * size + x) * 4;
+              pixels.data[index] = Math.round((nx * 0.5 + 0.5) * 255);
+              pixels.data[index + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+              pixels.data[index + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+              pixels.data[index + 3] = 255;
+            }
+          }
+          ctx.putImageData(pixels, 0, 0);
+          texture.update(false);
+          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+          texture.uScale = 2.2;
+          texture.vScale = 1.7;
+          return texture;
+        }
+
+        if (!BABYLON.WaterMaterial) {
+          throw new Error('The Babylon.js water material did not load. Reload the page and try again.');
+        }
+        const puddleWaterMaterial = new BABYLON.WaterMaterial(
+          'ultra-realistic-puddle-water',
+          scene,
+          new BABYLON.Vector2(384, 384)
+        );
+        puddleWaterMaterial.bumpTexture = makeWaterNormalTexture();
+        puddleWaterMaterial.windForce = 0.22;
+        puddleWaterMaterial.waveHeight = 0.025;
+        puddleWaterMaterial.bumpHeight = 0.16;
+        puddleWaterMaterial.windDirection = new BABYLON.Vector2(0.34, 0.19);
+        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.035, 0.115, 0.105);
+        puddleWaterMaterial.colorBlendFactor = 0.16;
+        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.075, 0.13, 0.13);
+        puddleWaterMaterial.colorBlendFactor2 = 0.12;
+        puddleWaterMaterial.waveLength = 0.22;
+        puddleWaterMaterial.waveSpeed = 0.24;
+        puddleWaterMaterial.bumpSuperimpose = true;
+        puddleWaterMaterial.bumpAffectsReflection = true;
+        puddleWaterMaterial.fresnelSeparate = true;
+        puddleWaterMaterial.backFaceCulling = false;
+
         const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
         grassMat.roughness = 0.96;
@@ -267,10 +333,59 @@
           const bottom = c + (d - c) * fx;
           return top + (bottom - top) * fz;
         }
-        function gridHeight(x, z) {
+        const PUDDLE = {
+          x: 0.5,
+          z: 5.15,
+          radiusX: 1.95,
+          radiusZ: 1.28
+        };
+
+        function rawGridHeight(x, z) {
           return smoothNoise(x * 0.052, z * 0.052) * 2.35
             + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
             + smoothNoise(x * 0.34 - 7.4, z * 0.34 + 11.8) * 0.16;
+        }
+        function rawHeightAtWorld(x, z) {
+          const gx = Math.floor(x);
+          const gz = Math.floor(z);
+          const u = x - gx;
+          const v = z - gz;
+          const h00 = rawGridHeight(gx, gz);
+          const h10 = rawGridHeight(gx + 1, gz);
+          const h01 = rawGridHeight(gx, gz + 1);
+          const h11 = rawGridHeight(gx + 1, gz + 1);
+          const back = h00 * (1 - u) + h10 * u;
+          const front = h01 * (1 - u) + h11 * u;
+          return back * (1 - v) + front * v;
+        }
+        PUDDLE.level = rawHeightAtWorld(PUDDLE.x, PUDDLE.z) - 0.015;
+
+        function smoothStep(edge0, edge1, value) {
+          const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+          return t * t * (3 - 2 * t);
+        }
+        function puddleEdgeFactor(angle) {
+          return 1
+            + 0.034 * Math.sin(angle * 3 + 0.45)
+            + 0.022 * Math.cos(angle * 7 - 0.8)
+            + 0.014 * Math.sin(angle * 11 + 1.1);
+        }
+        function isInsidePuddle(x, z, extraMargin) {
+          const px = (x - PUDDLE.x) / PUDDLE.radiusX;
+          const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
+          const distance = Math.hypot(px, pz);
+          const angle = Math.atan2(pz, px);
+          return distance < puddleEdgeFactor(angle) + (extraMargin || 0);
+        }
+
+        function gridHeight(x, z) {
+          const raw = rawGridHeight(x, z);
+          const px = (x - PUDDLE.x) / PUDDLE.radiusX;
+          const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
+          const distance = Math.hypot(px, pz);
+          const basinBlend = 1 - smoothStep(0.88, 1.45, distance);
+          const basinFloor = PUDDLE.level - 0.215 + 0.185 * distance * distance;
+          return raw * (1 - basinBlend) + basinFloor * basinBlend;
         }
         function heightAtWorld(x, z) {
           const gx = Math.floor(x);
@@ -308,6 +423,64 @@
             state = (state * 1664525 + 1013904223) >>> 0;
             return state / 4294967296;
           };
+        }
+
+        function createPuddleMesh() {
+          const positions = [0, 0.0008, 0];
+          const indices = [];
+          const segments = 64;
+          const ringRadii = [0.18, 0.36, 0.54, 0.72, 0.88, 1.0];
+          let previousStart = 0;
+          for (let ring = 0; ring < ringRadii.length; ring++) {
+            const radius = ringRadii[ring];
+            const ringStart = positions.length / 3;
+            for (let i = 0; i < segments; i++) {
+              const angle = (i / segments) * Math.PI * 2;
+              const edge = puddleEdgeFactor(angle);
+              const localX = Math.cos(angle) * PUDDLE.radiusX * radius * edge;
+              const localZ = Math.sin(angle) * PUDDLE.radiusZ * radius * edge;
+              const fineRipple = 0.0007 * Math.sin(angle * 5 + ring * 0.8);
+              positions.push(localX, fineRipple, localZ);
+            }
+            if (ring === 0) {
+              for (let i = 0; i < segments; i++) {
+                const next = (i + 1) % segments;
+                indices.push(0, ringStart + next, ringStart + i);
+              }
+            } else {
+              for (let i = 0; i < segments; i++) {
+                const next = (i + 1) % segments;
+                const a = previousStart + i;
+                const b = previousStart + next;
+                const c = ringStart + i;
+                const d = ringStart + next;
+                indices.push(a, b, c, b, d, c);
+              }
+            }
+            previousStart = ringStart;
+          }
+
+          const mesh = new BABYLON.Mesh('small-natural-water-puddle', scene);
+          const data = new BABYLON.VertexData();
+          const normals = [];
+          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+          data.positions = positions;
+          data.indices = indices;
+          data.normals = normals;
+          data.applyToMesh(mesh, false);
+          mesh.position.set(PUDDLE.x, PUDDLE.level + 0.008, PUDDLE.z);
+          mesh.material = puddleWaterMaterial;
+          mesh.isPickable = false;
+          mesh.metadata = { feature: 'single-puddle' };
+          return mesh;
+        }
+
+        function addChunkToWaterReflection(mesh, chunkX, chunkZ) {
+          const chunkCenterX = chunkX * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+          const chunkCenterZ = chunkZ * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+          if (Math.hypot(chunkCenterX - PUDDLE.x, chunkCenterZ - PUDDLE.z) < 22) {
+            puddleWaterMaterial.addToRenderList(mesh);
+          }
         }
 
         function buildChunk(chunkX, chunkZ, detailed) {
@@ -424,6 +597,7 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
+                  if (isInsidePuddle(worldX, worldZ, 0.045)) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -463,15 +637,27 @@
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
           const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          chunks.set(key, { terrain, ground, grass, chunkX, chunkZ });
+          const puddleChunkX = Math.floor(PUDDLE.x / CHUNK_SIZE);
+          const puddleChunkZ = Math.floor(PUDDLE.z / CHUNK_SIZE);
+          const puddle = chunkX === puddleChunkX && chunkZ === puddleChunkZ
+            ? createPuddleMesh()
+            : null;
+          chunks.set(key, { terrain, ground, grass, puddle, chunkX, chunkZ });
+          addChunkToWaterReflection(terrain, chunkX, chunkZ);
+          addChunkToWaterReflection(ground, chunkX, chunkZ);
+          addChunkToWaterReflection(grass, chunkX, chunkZ);
         }
 
         function disposeChunk(key) {
           const chunk = chunks.get(key);
           if (!chunk) return;
+          puddleWaterMaterial.removeFromRenderList(chunk.terrain);
+          puddleWaterMaterial.removeFromRenderList(chunk.ground);
+          puddleWaterMaterial.removeFromRenderList(chunk.grass);
           chunk.terrain.dispose();
           chunk.ground.dispose();
           chunk.grass.dispose();
+          if (chunk.puddle) chunk.puddle.dispose();
           chunks.delete(key);
         }
 
