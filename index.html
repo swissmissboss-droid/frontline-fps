@@ -238,6 +238,84 @@
           }
           ctx.putImageData(image, 0, 0);
 
+          // Draw distinct cumulus formations directly into the sky texture.
+          // Each formation uses a shaded base and overlapping soft radial puffs.
+          let cloudSeed = 918273;
+          function cloudRandom() {
+            cloudSeed = (cloudSeed * 1664525 + 1013904223) >>> 0;
+            return cloudSeed / 4294967296;
+          }
+          function paintCloudPuff(x, y, rx, ry, opacity, shadow) {
+            const gradient = ctx.createRadialGradient(
+              x - rx * 0.20, y - ry * 0.28, Math.max(1, rx * 0.035),
+              x, y, Math.max(rx, ry) * 1.08
+            );
+            if (shadow) {
+              gradient.addColorStop(0, 'rgba(255,255,250,' + (opacity * 0.92) + ')');
+              gradient.addColorStop(0.48, 'rgba(247,250,250,' + (opacity * 0.88) + ')');
+              gradient.addColorStop(0.78, 'rgba(218,231,240,' + (opacity * 0.72) + ')');
+              gradient.addColorStop(1, 'rgba(195,215,230,0)');
+            } else {
+              gradient.addColorStop(0, 'rgba(255,255,255,' + opacity + ')');
+              gradient.addColorStop(0.58, 'rgba(255,255,253,' + (opacity * 0.98) + ')');
+              gradient.addColorStop(0.84, 'rgba(241,247,250,' + (opacity * 0.78) + ')');
+              gradient.addColorStop(1, 'rgba(224,237,247,0)');
+            }
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (let formation = 0; formation < 10; formation++) {
+            const centerX = (formation / 10) * width + (cloudRandom() - 0.5) * 110;
+            const centerY = 245 + cloudRandom() * 205;
+            const cloudWidth = 105 + cloudRandom() * 105;
+            const cloudHeight = 31 + cloudRandom() * 25;
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 0.72;
+            const baseGradient = ctx.createLinearGradient(0, centerY - cloudHeight * 0.2, 0, centerY + cloudHeight * 1.05);
+            baseGradient.addColorStop(0, 'rgba(239,247,251,0.02)');
+            baseGradient.addColorStop(0.35, 'rgba(233,242,248,0.78)');
+            baseGradient.addColorStop(0.78, 'rgba(174,198,216,0.52)');
+            baseGradient.addColorStop(1, 'rgba(174,198,216,0)');
+            ctx.fillStyle = baseGradient;
+            ctx.beginPath();
+            ctx.ellipse(centerX, centerY + cloudHeight * 0.42, cloudWidth, cloudHeight * 0.70, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Soft blue-grey underside gives the cloud some volume.
+            for (let puff = 0; puff < 8; puff++) {
+              const px = centerX - cloudWidth * 0.76 + (puff / 7) * cloudWidth * 1.52;
+              const py = centerY + cloudHeight * (0.35 + cloudRandom() * 0.24);
+              paintCloudPuff(px, py, 25 + cloudRandom() * 28, 13 + cloudRandom() * 12, 0.43, true);
+            }
+
+            // Rounded sunlit tops, with different sizes and heights.
+            const puffCount = 9 + Math.floor(cloudRandom() * 7);
+            for (let puff = 0; puff < puffCount; puff++) {
+              const spread = cloudRandom() * 1.68 - 0.84;
+              const px = centerX + spread * cloudWidth;
+              const py = centerY - cloudHeight * (0.06 + cloudRandom() * 0.72);
+              const rx = 17 + cloudRandom() * 31;
+              const ry = 17 + cloudRandom() * 25;
+              paintCloudPuff(px, py, rx, ry, 0.73 + cloudRandom() * 0.25, false);
+            }
+            ctx.restore();
+          }
+
+          // Repeat formations across the texture seam so the sky wraps cleanly.
+          ctx.save();
+          ctx.globalAlpha = 0.9;
+          for (let i = 0; i < 3; i++) {
+            const sourceX = 45 + i * 70;
+            const sourceY = 275 + i * 50;
+            ctx.drawImage(texture.getContext().canvas, sourceX, sourceY, 120, 115, width - 120 + i * 18, sourceY, 120, 115);
+          }
+          ctx.restore();
+
           // A compact sun with a wide atmospheric halo, offset from image center.
           const sunX = width * 0.73;
           const sunY = height * 0.245;
