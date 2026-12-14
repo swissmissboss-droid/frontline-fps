@@ -1,97 +1,5086 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111a1d" />
-    <meta name="description" content="FRONTLINE — a grounded, story-driven first-person browser game." />
-    <title>FRONTLINE — First Deployment</title>
-  </head>
-  <body>
-    <div id="app">
-      <canvas id="game-canvas" tabindex="0" aria-label="FRONTLINE 3D game scene"></canvas>
-      <div id="vignette" aria-hidden="true"></div>
-      <div id="loading-screen" class="screen screen-dark">
-        <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div>
-        <h1>FRONTLINE</h1>
-        <p>Preparing deployment area…</p>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROJECT FRONTLINE — Campaign Prototype (Missions 01 & 02)</title>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-dark: #0b0f14;
+      --bg-panel: rgba(14, 20, 28, 0.88);
+      --bg-panel-solid: #111822;
+      --border-subtle: rgba(148, 175, 201, 0.22);
+      --border-accent: rgba(230, 157, 53, 0.65);
+      --text-main: #e6edf3;
+      --text-muted: #8b9bb0;
+      --accent-amber: #e69d35;
+      --accent-cyan: #48b8d0;
+      --accent-green: #4ec978;
+      --accent-red: #e04f47;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    #renderCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      touch-action: none;
+    }
+
+    /* ==================== HUD OVERLAY ==================== */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+    }
+
+    .hud-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(8px);
+      border-radius: 6px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .panel-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      margin-bottom: 4px;
+    }
+
+    /* Top-Left: Objective & Sector */
+    #hudTopLeft {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      width: 310px;
+      max-width: calc(100vw - 36px);
+      border-left: 3px solid var(--accent-amber);
+    }
+
+    .zone-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 5px;
+      margin-bottom: 7px;
+    }
+
+    .status-pill {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 9px;
+      background: rgba(78, 201, 120, 0.16);
+      color: var(--accent-green);
+      border: 1px solid rgba(78, 201, 120, 0.35);
+    }
+
+    .status-pill.alert {
+      background: rgba(224, 79, 71, 0.2);
+      color: var(--accent-red);
+      border-color: rgba(224, 79, 71, 0.45);
+      animation: pulseAlert 1.2s infinite;
+    }
+
+    @keyframes pulseAlert {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    #hudObjTitle {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+
+    #hudObjDesc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .hud-key-hint {
+      margin-top: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--accent-cyan);
+    }
+
+    /* Top-Center: Tactical Compass */
+    #hudTopCenter {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 320px;
+      max-width: 46vw;
+      height: 36px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #compassCenterNeedle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: var(--accent-amber);
+      transform: translateX(-50%);
+      z-index: 3;
+    }
+
+    #compassTape {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .compass-tick {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+
+    .compass-tick.cardinal {
+      color: #ffffff;
+      font-size: 12px;
+    }
+
+    #compassObjPip {
+      position: absolute;
+      top: 4px;
+      width: 8px;
+      height: 8px;
+      background: var(--accent-amber);
+      border-radius: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 0 8px var(--accent-amber);
+      z-index: 2;
+    }
+
+    /* Top-Right: Squad Status */
+    #hudTopRight {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 245px;
+      border-right: 3px solid var(--accent-cyan);
+    }
+
+    .squad-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(148, 175, 201, 0.12);
+    }
+
+    .squad-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .squad-name {
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .squad-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(72, 184, 208, 0.15);
+      color: var(--accent-cyan);
+    }
+
+    .squad-badge.warn {
+      background: rgba(230, 157, 53, 0.18);
+      color: var(--accent-amber);
+    }
+
+    /* Center Reticle & Interaction Prompt */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #crosshairDot {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+      transform: translate(-50%, -50%);
+    }
+
+    .ch-arm {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+      transition: transform 0.06s ease-out, background-color 0.12s ease;
+    }
+
+    #chTop { width: 2px; height: 9px; left: -1px; top: -16px; }
+    #chBottom { width: 2px; height: 9px; left: -1px; top: 7px; }
+    #chLeft { width: 9px; height: 2px; top: -1px; left: -16px; }
+    #chRight { width: 9px; height: 2px; top: -1px; left: 7px; }
+
+    #crosshair.active .ch-arm,
+    #crosshair.active #crosshairDot {
+      background: var(--accent-amber);
+    }
+
+    #crosshair.enemy-hover .ch-arm,
+    #crosshair.enemy-hover #crosshairDot {
+      background: var(--accent-red);
+    }
+
+    #hitmarker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%) scale(0.85);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    #hitmarker.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.05);
+    }
+
+    .hm-tick {
+      position: absolute;
+      width: 8px;
+      height: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+    }
+
+    #hitmarker.crit .hm-tick {
+      background: var(--accent-red);
+      box-shadow: 0 0 6px var(--accent-red);
+    }
+
+    .hm-tl { top: 4px; left: 2px; transform: rotate(45deg); }
+    .hm-tr { top: 4px; right: 2px; transform: rotate(-45deg); }
+    .hm-bl { bottom: 4px; left: 2px; transform: rotate(-45deg); }
+    .hm-br { bottom: 4px; right: 2px; transform: rotate(45deg); }
+
+    #interactPrompt {
+      position: absolute;
+      top: calc(50% + 28px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 15, 20, 0.9);
+      border: 1px solid var(--border-accent);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    }
+
+    .key-cap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      background: var(--accent-amber);
+      color: #0b0f14;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 12px;
+      border-radius: 4px;
+    }
+
+    /* 3D Projected World Waypoint Marker */
+    #worldMarker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      z-index: 8;
+    }
+
+    .marker-diamond {
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--accent-amber);
+      background: rgba(230, 157, 53, 0.25);
+      transform: rotate(45deg);
+      box-shadow: 0 0 10px rgba(230, 157, 53, 0.6);
+    }
+
+    #worldMarkerDist {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: #ffffff;
+      background: rgba(11, 15, 20, 0.78);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    /* Toast Notification */
+    #toastBanner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 20, 28, 0.92);
+      border: 1px solid var(--accent-cyan);
+      color: var(--accent-cyan);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Bottom-Center: Dialogue Subtitles */
+    #subtitleBox {
+      position: absolute;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 640px;
+      max-width: calc(100vw - 40px);
+      background: rgba(10, 14, 20, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-cyan);
+      border-radius: 6px;
+      padding: 10px 16px;
+      display: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+    }
+
+    #subSpeaker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-amber);
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    #subSpeaker.radio {
+      color: var(--accent-cyan);
+    }
+
+    #subText {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #f0f6fc;
+    }
+
+    /* Bottom-Left: Health & Stance */
+    #hudBottomLeft {
+      position: absolute;
+      bottom: 18px;
+      left: 18px;
+      width: 240px;
+    }
+
+    .health-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    #hudHealthVal {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    #hudStance {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .health-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    #hudHealthBar {
+      width: 100%;
+      height: 100%;
+      background: var(--accent-green);
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    /* Bottom-Right: Weapon & Ballistics HUD */
+    #hudBottomRight {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      width: 265px;
+      border-right: 3px solid var(--accent-amber);
+      text-align: right;
+    }
+
+    .weapon-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    #hudWeaponName {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.04em;
+    }
+
+    #hudWeaponMode {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(230, 157, 53, 0.18);
+      color: var(--accent-amber);
+      border: 1px solid rgba(230, 157, 53, 0.4);
+    }
+
+    .ammo-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      margin: 2px 0 6px;
+    }
+
+    #hudAmmoMag {
+      font-size: 26px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1;
+    }
+
+    #hudAmmoMag.low {
+      color: var(--accent-red);
+    }
+
+    #hudAmmoReserve {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .weapon-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      border-top: 1px solid rgba(148, 175, 201, 0.16);
+      padding-top: 5px;
+    }
+
+    #hudKillsVal {
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    /* Screen Flash for Scripted Event */
+    #damageFlash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, transparent 45%, rgba(224, 79, 71, 0.42) 100%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 9;
+      transition: opacity 0.35s ease;
+    }
+
+    /* ==================== MENUS & MODALS ==================== */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 12, 18, 0.84);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+    }
+
+    .overlay-screen.hidden {
+      display: none !important;
+    }
+
+    .menu-card {
+      width: 540px;
+      max-width: 100%;
+      background: var(--bg-panel-solid);
+      border: 1px solid var(--border-subtle);
+      border-top: 3px solid var(--accent-amber);
+      border-radius: 8px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+
+    .game-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--accent-amber);
+      margin-bottom: 6px;
+    }
+
+    .game-title {
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .game-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .diff-option {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .diff-option:hover {
+      border-color: rgba(230, 157, 53, 0.5);
+      background: rgba(230, 157, 53, 0.08);
+    }
+
+    .diff-option.selected {
+      border-color: var(--accent-amber);
+      background: rgba(230, 157, 53, 0.16);
+    }
+
+    .diff-option .name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+
+    .diff-option .desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tac-btn {
+      width: 100%;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.15s ease;
+    }
+
+    .tac-btn:hover:not(:disabled) {
+      background: rgba(230, 157, 53, 0.16);
+      border-color: var(--accent-amber);
+      transform: translateX(2px);
+    }
+
+    .tac-btn.primary {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+      color: #0b0f14;
+      font-weight: 700;
+    }
+
+    .tac-btn.primary:hover:not(:disabled) {
+      background: #f0ab46;
+    }
+
+    .tac-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .tac-btn .meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      opacity: 0.85;
+    }
+
+    /* Settings Controls */
+    .setting-row {
+      margin-bottom: 16px;
+    }
+
+    .setting-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .setting-label span.val {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent-cyan);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-amber);
+      cursor: pointer;
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .seg-btn {
+      padding: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      border-radius: 5px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: rgba(72, 184, 208, 0.18);
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+    }
+
+    /* In-Game Terminal Puzzle */
+    .terminal-card {
+      width: 500px;
+      max-width: 100%;
+      background: #0c131c;
+      border: 1px solid var(--accent-cyan);
+      border-radius: 8px;
+      padding: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      box-shadow: 0 0 40px rgba(72, 184, 208, 0.25);
+    }
+
+    .terminal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(72, 184, 208, 0.28);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      color: var(--accent-cyan);
+    }
+
+    .relay-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .relay-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .relay-row.aligned {
+      border-color: var(--accent-green);
+      background: rgba(78, 201, 120, 0.12);
+    }
+
+    .relay-bars {
+      display: flex;
+      gap: 6px;
+    }
+
+    .relay-cell {
+      width: 24px;
+      height: 16px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .relay-cell.active {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+    }
+
+    .relay-cell.target-marker {
+      box-shadow: inset 0 -3px 0 var(--accent-cyan);
+    }
+
+    .relay-btn {
+      padding: 6px 12px;
+      background: rgba(72, 184, 208, 0.2);
+      border: 1px solid var(--accent-cyan);
+      color: #ffffff;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .relay-btn:hover {
+      background: rgba(72, 184, 208, 0.35);
+    }
+
+    /* Mission Briefing Datapad */
+    .briefing-list {
+      list-style: none;
+      margin: 12px 0 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .briefing-list li {
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3px solid var(--text-muted);
+      color: var(--text-muted);
+    }
+
+    .briefing-list li.done {
+      border-left-color: var(--accent-green);
+      color: var(--accent-green);
+      text-decoration: line-through;
+    }
+
+    .briefing-list li.current {
+      border-left-color: var(--accent-amber);
+      color: #ffffff;
+      font-weight: 600;
+      background: rgba(230, 157, 53, 0.12);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: rgba(0, 0, 0, 0.28);
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+
+    .controls-grid b {
+      color: var(--accent-amber);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Mission Summary Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .stat-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 12px;
+    }
+
+    .stat-box .label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-box .value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+  <div id="damageFlash"></div>
+
+  <!-- IN-GAME TACTICAL HUD -->
+  <div id="hud">
+    <div id="hudTopLeft" class="hud-panel">
+      <div class="zone-header">
+        <span id="hudZoneName">OUTPOST VANGUARD // STAGING</span>
+        <span id="hudZoneStatus" class="status-pill">GRID POWER: NOMINAL</span>
       </div>
-
-      <main id="main-menu" class="screen screen-dark">
-        <div class="menu-backdrop"></div>
-        <section class="menu-card">
-          <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div>
-          <h1>FRONTLINE</h1>
-          <p class="subtitle">FIRST DEPLOYMENT</p>
-          <p class="menu-description">A grounded, story-driven field assignment.</p>
-          <label class="field-label" for="difficulty-select">DIFFICULTY</label>
-          <select id="difficulty-select" class="menu-select">
-            <option value="easy">Easy</option>
-            <option value="normal" selected>Normal</option>
-            <option value="hard">Hard</option>
-          </select>
-          <button id="start-button" class="button button-primary">Start deployment</button>
-          <button id="continue-button" class="button button-secondary hidden">Continue deployment</button>
-          <button id="settings-button" class="button button-quiet">Settings</button>
-          <div class="menu-footnote">PROTOTYPE 01 · BROWSER BUILD</div>
-        </section>
-      </main>
-
-      <section id="settings-panel" class="modal hidden" aria-label="Settings">
-        <div class="modal-card">
-          <div class="modal-topline">
-            <div><div class="eyebrow">SYSTEM CONFIGURATION</div><h2>Settings</h2></div>
-            <button id="settings-close" class="icon-button" aria-label="Close settings">×</button>
-          </div>
-          <label class="setting-row"><span>Mouse sensitivity</span><input id="sensitivity-slider" type="range" min="1800" max="7000" step="100" value="3800" /></label>
-          <label class="setting-row"><span>Master volume</span><input id="volume-slider" type="range" min="0" max="100" value="70" /></label>
-          <label class="setting-row"><span>Graphics quality</span><select id="quality-select" class="menu-select"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
-          <label class="setting-check"><input id="subtitles-toggle" type="checkbox" checked /> <span>Show subtitles</span></label>
-          <button id="settings-save" class="button button-primary">Save settings</button>
-        </div>
-      </section>
-
-      <section id="pause-panel" class="screen screen-overlay hidden">
-        <div class="modal-card">
-          <div class="eyebrow">DEPLOYMENT PAUSED</div><h2>Paused</h2>
-          <button id="resume-button" class="button button-primary">Resume</button>
-          <button id="pause-settings-button" class="button button-secondary">Settings</button>
-          <button id="restart-button" class="button button-quiet">Restart mission</button>
-          <button id="return-menu-button" class="button button-quiet">Return to main menu</button>
-        </div>
-      </section>
-
-      <section id="dialogue-panel" class="dialogue-panel hidden" aria-live="polite">
-        <div class="dialogue-tag">SQUAD COMMS</div><div id="dialogue-speaker" class="dialogue-speaker">Sgt. Hale</div>
-        <p id="dialogue-line" class="dialogue-line"></p>
-        <button id="dialogue-next" class="button button-primary dialogue-next">Continue <span>›</span></button>
-      </section>
-
-      <section id="mission-complete" class="screen screen-overlay hidden">
-        <div class="modal-card completion-card">
-          <div class="eyebrow">GREY MERIDIAN RESPONSE GROUP</div><div class="complete-mark">✓</div>
-          <h2>Mission complete</h2><p>FIRST DEPLOYMENT</p>
-          <div class="completion-summary">Communications restored. Personnel accounted for. The team is ready for its next assignment.</div>
-          <button id="replay-button" class="button button-primary">Replay prototype</button>
-          <button id="complete-menu-button" class="button button-quiet">Main menu</button>
-        </div>
-      </section>
-
-      <div id="hud" class="hud hidden">
-        <div class="hud-top">
-          <div class="objective-card"><div class="hud-kicker">CURRENT OBJECTIVE</div><div id="objective-text">Meet your team</div><div id="objective-subtext" class="objective-subtext">Report to Sgt. Hale in the staging area.</div></div>
-          <div class="compass-card"><div class="hud-kicker">HEADING</div><div id="compass-value">N <span>000°</span></div></div>
-        </div>
-        <div class="reticle" aria-hidden="true"><span></span></div>
-        <div id="interaction-prompt" class="interaction-prompt hidden">E — INTERACT</div>
-        <div class="hud-bottom">
-          <div class="status-card"><div class="hud-kicker">STATUS</div><div class="status-line"><span class="status-dot"></span> OPERATIONAL</div><div class="status-meter"><span></span></div></div>
-          <div class="squad-card"><div class="hud-kicker">SQUAD</div><div>HALE <span class="squad-state">CONNECTED</span></div><div>MAYA <span id="maya-state" class="squad-state">ON SITE</span></div></div>
-        </div>
-        <div class="control-hint">WASD MOVE <span>·</span> SHIFT SPRINT <span>·</span> CTRL CROUCH <span>·</span> E INTERACT <span>·</span> ESC PAUSE</div>
-      </div>
-      <div id="toast" class="toast hidden"></div>
+      <div class="panel-kicker">CURRENT OBJECTIVE</div>
+      <div id="hudObjTitle">Meet Your Squad</div>
+      <div id="hudObjDesc">Link up with Sgt. Vance at the central staging yard.</div>
+      <div class="hud-key-hint">[TAB] Tactical Briefing &amp; Controls</div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+
+    <div id="hudTopCenter">
+      <div id="compassCenterNeedle"></div>
+      <div id="compassTape">
+        <div id="compassObjPip"></div>
+      </div>
+    </div>
+
+    <div id="hudTopRight" class="hud-panel">
+      <div class="panel-kicker">FIRETEAM VANGUARD</div>
+      <div class="squad-row">
+        <span class="squad-name">Sgt. M. Vance</span>
+        <span id="vanceStatus" class="squad-badge">STAGING</span>
+      </div>
+      <div class="squad-row">
+        <span class="squad-name">Tech. E. Reyes</span>
+        <span id="reyesStatus" class="squad-badge warn">UNACCOUNTED</span>
+      </div>
+    </div>
+
+    <div id="toastBanner">CHECKPOINT SAVED</div>
+    <div id="crosshair">
+      <div id="crosshairDot"></div>
+      <div id="chTop" class="ch-arm"></div>
+      <div id="chBottom" class="ch-arm"></div>
+      <div id="chLeft" class="ch-arm"></div>
+      <div id="chRight" class="ch-arm"></div>
+    </div>
+    <div id="hitmarker">
+      <div class="hm-tick hm-tl"></div>
+      <div class="hm-tick hm-tr"></div>
+      <div class="hm-tick hm-bl"></div>
+      <div class="hm-tick hm-br"></div>
+    </div>
+
+    <div id="worldMarker">
+      <div class="marker-diamond"></div>
+      <span id="worldMarkerDist">14m</span>
+    </div>
+
+    <div id="interactPrompt">
+      <span class="key-cap">E</span>
+      <span id="interactText">Speak with Sgt. Vance</span>
+    </div>
+
+    <div id="subtitleBox">
+      <div id="subSpeaker">SGT. VANCE</div>
+      <div id="subText">Good to see you on ground, Vanguard One.</div>
+    </div>
+
+    <div id="hudBottomLeft" class="hud-panel">
+      <div class="panel-kicker">SUIT INTEGRITY</div>
+      <div class="health-row">
+        <span id="hudHealthVal">100%</span>
+        <span id="hudStance">STANCE: ERECT</span>
+      </div>
+      <div class="health-track">
+        <div id="hudHealthBar"></div>
+      </div>
+    </div>
+
+    <div id="hudBottomRight" class="hud-panel">
+      <div class="weapon-header">
+        <span id="hudWeaponMode">AUTO // 5.56</span>
+        <span id="hudWeaponName">M4A1-T CARBINE</span>
+      </div>
+      <div class="ammo-row">
+        <span id="hudAmmoMag">30</span>
+        <span id="hudAmmoReserve">/ 180</span>
+      </div>
+      <div class="weapon-meta-row">
+        <span>[1/2] SWAP • [R] RELOAD</span>
+        <span>KIA: <span id="hudKillsVal">0</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN MENU -->
+  <div id="mainMenu" class="overlay-screen">
+    <div class="menu-card">
+      <div class="game-kicker">TACTICAL CAMPAIGN PROTOTYPE // BUILD 02</div>
+      <h1 class="game-title">PROJECT FRONTLINE</h1>
+      <p id="menuMissionSubtitle" class="game-subtitle">OPERATION 01: FIRST DEPLOYMENT // COASTAL SECTOR 04</p>
+
+      <div class="panel-kicker" style="margin-bottom: 8px;">SELECT OPERATION</div>
+      <div class="diff-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 14px;" id="missionSelector">
+        <div class="diff-option selected" data-mission="1">
+          <div class="name">01 // First Deployment</div>
+          <div class="desc">Outpost Vanguard • Grid Restore &amp; Rescue</div>
+        </div>
+        <div class="diff-option" data-mission="2">
+          <div class="name">02 // Iron Tide</div>
+          <div class="desc">Radar Station 07 • Jammers &amp; Signal Breach</div>
+        </div>
+      </div>
+
+      <div class="panel-kicker" style="margin-bottom: 8px;">SELECT DEPLOYMENT DIFFICULTY</div>
+      <div class="diff-grid" id="difficultySelector">
+        <div class="diff-option" data-diff="easy">
+          <div class="name">Easy</div>
+          <div class="desc">Full tactical guidance, 3-relay grid, frequent checkpoints.</div>
+        </div>
+        <div class="diff-option selected" data-diff="normal">
+          <div class="name">Normal</div>
+          <div class="desc">Balanced field intel, 4-relay grid, standard checkpoints.</div>
+        </div>
+        <div class="diff-option" data-diff="hard">
+          <div class="name">Hard</div>
+          <div class="desc">Minimal hints, 5-relay grid, limited checkpoints.</div>
+        </div>
+      </div>
+
+      <div class="btn-stack">
+        <button id="btnNewGame" class="tac-btn primary">
+          <span>Deploy on Mission</span>
+          <span class="meta">NEW RUN</span>
+        </button>
+        <button id="btnContinue" class="tac-btn" disabled>
+          <span>Resume Last Checkpoint</span>
+          <span id="checkpointMeta" class="meta">NO SAVE DATA</span>
+        </button>
+        <button id="btnOpenSettings" class="tac-btn">
+          <span>Field Settings</span>
+          <span class="meta">CONTROLS / AUDIO / GFX</span>
+        </button>
+      </div>
+      <div id="completedBadge" style="margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--accent-green); display:none;">
+        ✓ CAMPAIGN RECORD VERIFIED
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsMenu" class="overlay-screen hidden">
+    <div class="menu-card">
+      <div class="game-kicker">SYSTEM CONFIGURATION</div>
+      <h2 class="game-title" style="font-size:22px; margin-bottom:16px;">FIELD SETTINGS</h2>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>Mouse Look Sensitivity</span>
+          <span id="valSensitivity" class="val">1.0x</span>
+        </div>
+        <input id="optSensitivity" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>Master Audio Volume</span>
+          <span id="valVolume" class="val">80%</span>
+        </div>
+        <input id="optVolume" type="range" min="0" max="1" step="0.05" value="0.8" />
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label"><span>Graphics Quality</span></div>
+        <div class="seg-group" id="gfxGroup">
+          <button class="seg-btn" data-val="low">Low</button>
+          <button class="seg-btn active" data-val="medium">Medium</button>
+          <button class="seg-btn" data-val="high">High</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label"><span>Dialogue Subtitles</span></div>
+        <div class="seg-group" style="grid-template-columns: repeat(2, 1fr);" id="subGroup">
+          <button class="seg-btn active" data-val="on">Enabled</button>
+          <button class="seg-btn" data-val="off">Disabled</button>
+        </div>
+      </div>
+
+      <button id="btnCloseSettings" class="tac-btn primary" style="margin-top:8px;">
+        <span>Save &amp; Return</span>
+        <span class="meta">APPLY</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- PAUSE MENU -->
+  <div id="pauseMenu" class="overlay-screen hidden">
+    <div class="menu-card">
+      <div class="game-kicker">DEPLOYMENT SUSPENDED</div>
+      <h2 class="game-title" style="font-size:24px; margin-bottom:16px;">MISSION PAUSED</h2>
+      <div class="btn-stack">
+        <button id="btnResume" class="tac-btn primary">
+          <span>Resume Deployment</span>
+          <span class="meta">ESC</span>
+        </button>
+        <button id="btnRestart" class="tac-btn">
+          <span>Restart Mission</span>
+          <span class="meta">RESET</span>
+        </button>
+        <button id="btnPauseSettings" class="tac-btn">
+          <span>Field Settings</span>
+          <span class="meta">OPTIONS</span>
+        </button>
+        <button id="btnMainMenu" class="tac-btn">
+          <span>Abort to Main Menu</span>
+          <span class="meta">EXIT</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TACTICAL BRIEFING / DATAPAD (TAB) -->
+  <div id="briefingOverlay" class="overlay-screen hidden">
+    <div class="menu-card">
+      <div class="game-kicker">TACTICAL DATAPAD // INTEL</div>
+      <h2 class="game-title" style="font-size:22px;">MISSION OBJECTIVES</h2>
+      <ul id="briefingObjectives" class="briefing-list"></ul>
+      <div class="controls-grid">
+        <div><b>WASD</b> — Move</div>
+        <div><b>MOUSE</b> — Aim / Look</div>
+        <div><b>LMB</b> — Fire Weapon</div>
+        <div><b>RMB / V</b> — Aim Down Sights</div>
+        <div><b>R</b> — Reload Magazine</div>
+        <div><b>1 / 2</b> — Carbine / Sidearm</div>
+        <div><b>SHIFT</b> — Sprint</div>
+        <div><b>CTRL / C</b> — Crouch</div>
+        <div><b>SPACE</b> — Jump</div>
+        <div><b>E</b> — Interact / Speak</div>
+        <div><b>TAB</b> — Toggle Datapad</div>
+        <div><b>ESC</b> — Pause Menu</div>
+      </div>
+      <button id="btnCloseBriefing" class="tac-btn primary">
+        <span>Close Datapad</span>
+        <span class="meta">TAB / ESC</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- IN-GAME POWER RELAY / DECRYPTION PUZZLE MODAL -->
+  <div id="puzzleOverlay" class="overlay-screen hidden">
+    <div class="terminal-card">
+      <div class="terminal-header">
+        <span id="puzzleTitleText">SUBSTATION GRID CONTROLLER // BUS-04</span>
+        <span id="puzzleStatusText">SYNC REQUIRED</span>
+      </div>
+      <p id="puzzleDescText" style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">
+        Cycle each power phase bus until the illuminated amber load bar aligns with the cyan target marker.
+      </p>
+      <div id="relayGrid" class="relay-grid"></div>
+      <button id="btnClosePuzzle" class="tac-btn" style="margin-top:8px;">
+        <span>Disconnect Terminal</span>
+        <span class="meta">CANCEL</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MISSION COMPLETION SCREEN -->
+  <div id="completeScreen" class="overlay-screen hidden">
+    <div class="menu-card" style="border-top-color: var(--accent-green);">
+      <div class="game-kicker" style="color: var(--accent-green);">EXTRACTION CONFIRMED</div>
+      <h2 id="completeTitle" class="game-title">MISSION ACCOMPLISHED</h2>
+      <p id="completeSubtitle" class="game-subtitle">Fireteam Vanguard and Tech. Reyes safely extracted from Outpost Vanguard.</p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="label">DEPLOYMENT TIME</div>
+          <div id="statTime" class="value">04:12</div>
+        </div>
+        <div class="stat-box">
+          <div class="label">DIFFICULTY TIER</div>
+          <div id="statDiff" class="value">NORMAL</div>
+        </div>
+        <div class="stat-box">
+          <div id="statSubLabel" class="label">PERSONNEL RESCUED</div>
+          <div id="statSubVal" class="value">2 / 2</div>
+        </div>
+        <div class="stat-box">
+          <div class="label">SUIT INTEGRITY</div>
+          <div id="statHealth" class="value">100%</div>
+        </div>
+      </div>
+
+      <div class="btn-stack">
+        <button id="btnNextMission" class="tac-btn primary">
+          <span>Deploy to Mission 02: Iron Tide</span>
+          <span class="meta">NEXT OPERATION</span>
+        </button>
+        <button id="btnReplayMission" class="tac-btn">
+          <span>Replay Current Mission</span>
+          <span class="meta">NEW RUN</span>
+        </button>
+        <button id="btnCompleteMainMenu" class="tac-btn">
+          <span>Return to Main Menu</span>
+          <span class="meta">COMMAND</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * PROJECT FRONTLINE — Campaign Prototype (Missions 01 & 02)
+ * Modular Single-File Architecture (Babylon.js + Procedural Textures + Web Audio API)
+ */
+
+// ============================================================================
+// 1. PERSISTENT STORAGE & CONFIGURATION
+// ============================================================================
+const STORAGE_KEY = 'project_frontline_p01_save_v1';
+
+const DefaultSettings = {
+  sensitivity: 1.0,
+  volume: 0.8,
+  graphics: 'medium', // 'low' | 'medium' | 'high'
+  subtitles: true,
+  difficulty: 'normal', // 'easy' | 'normal' | 'hard'
+  selectedMission: 1 // 1 | 2
+};
+
+class SaveManager {
+  constructor() {
+    this.data = {
+      settings: { ...DefaultSettings },
+      checkpoint: null,
+      completed: false,
+      completedMissions: { 1: false, 2: false }
+    };
+    this.load();
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.settings) {
+          this.data.settings = { ...DefaultSettings, ...parsed.settings };
+        }
+        if (parsed.checkpoint) {
+          this.data.checkpoint = parsed.checkpoint;
+        }
+        if (typeof parsed.completed === 'boolean') {
+          this.data.completed = parsed.completed;
+          if (parsed.completed) this.data.completedMissions[1] = true;
+        }
+        if (parsed.completedMissions) {
+          this.data.completedMissions = { ...this.data.completedMissions, ...parsed.completedMissions };
+        }
+      }
+    } catch (e) {
+      console.warn('LocalStorage load unavailable:', e);
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch (e) {
+      console.warn('LocalStorage write unavailable:', e);
+    }
+  }
+
+  updateSettings(partial) {
+    this.data.settings = { ...this.data.settings, ...partial };
+    this.save();
+  }
+
+  saveCheckpoint(state) {
+    this.data.checkpoint = {
+      ...state,
+      timestamp: Date.now()
+    };
+    this.save();
+  }
+
+  markCompleted(missionId = 1) {
+    this.data.completed = true;
+    this.data.completedMissions[missionId] = true;
+    this.save();
+  }
+}
+
+// ============================================================================
+// 2. PROCEDURAL WEB AUDIO ENGINE (AMBIENCE, FOOTSTEPS, RADIO, ALARMS, MUSIC)
+// ============================================================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.ambienceGain = null;
+    this.initialized = false;
+    this.emergencyInterval = null;
+  }
+
+  init(volume = 0.8) {
+    if (this.initialized) {
+      this.setVolume(volume);
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = volume;
+      this.masterGain.connect(this.ctx.destination);
+
+      this.startCoastalAmbience();
+      this.initialized = true;
+    } catch (e) {
+      console.warn('Web Audio unavailable:', e);
+    }
+  }
+
+  setVolume(val) {
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(val, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  startCoastalAmbience() {
+    if (!this.ctx) return;
+    const bufferSize = this.ctx.sampleRate * 3;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+      data[i] *= 2.5;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+
+    this.ambienceGain = this.ctx.createGain();
+    this.ambienceGain.gain.value = 0.16;
+
+    // Gentle ocean surf LFO modulation
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 0.14;
+    lfoGain.gain.value = 130;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+
+    noise.connect(filter);
+    filter.connect(this.ambienceGain);
+    this.ambienceGain.connect(this.masterGain);
+
+    noise.start();
+    lfo.start();
+  }
+
+  playFootstep(isSprint = false, isCrouch = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    const baseFreq = isCrouch ? 65 : isSprint ? 105 : 85;
+    osc.frequency.setValueAtTime(baseFreq + Math.random() * 14, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.09);
+
+    const vol = isCrouch ? 0.04 : isSprint ? 0.13 : 0.08;
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  playRadioComms(isRadio = true) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = isRadio ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(isRadio ? 1320 : 520, now);
+    osc.frequency.setValueAtTime(isRadio ? 980 : 620, now + 0.06);
+
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  playInteract(type = 'terminal') {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    if (type === 'success') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(660, now + 0.09);
+      osc.frequency.setValueAtTime(880, now + 0.18);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    } else if (type === 'error') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.linearRampToValueAtTime(110, now + 0.25);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(720, now);
+      osc.frequency.exponentialRampToValueAtTime(480, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+  }
+
+  triggerPowerFailureAudio() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Heavy turbine power-down drop
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 1.35);
+
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.42);
+
+    // Subtle recurring tension synth pulse during emergency
+    this.stopEmergencyTheme();
+    this.emergencyInterval = setInterval(() => {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const pulse = this.ctx.createOscillator();
+      const pGain = this.ctx.createGain();
+      pulse.type = 'sine';
+      pulse.frequency.setValueAtTime(62, t);
+      pGain.gain.setValueAtTime(0.08, t);
+      pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      pulse.connect(pGain);
+      pGain.connect(this.masterGain);
+      pulse.start(t);
+      pulse.stop(t + 0.48);
+    }, 1800);
+  }
+
+  stopEmergencyTheme() {
+    if (this.emergencyInterval) {
+      clearInterval(this.emergencyInterval);
+      this.emergencyInterval = null;
+    }
+  }
+
+  playGunshot(weaponId = 'rifle', isEnemy = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Punchy low-mid barrel thump
+    const osc = this.ctx.createOscillator();
+    const oscGain = this.ctx.createGain();
+    osc.type = weaponId === 'pistol' ? 'triangle' : 'sawtooth';
+    const startFreq = isEnemy ? 145 : weaponId === 'pistol' ? 210 : 175;
+    osc.frequency.setValueAtTime(startFreq + Math.random() * 20, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+
+    const baseVol = isEnemy ? 0.11 : weaponId === 'pistol' ? 0.18 : 0.22;
+    oscGain.gain.setValueAtTime(baseVol, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(oscGain);
+    oscGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+
+    // Crisp propellant crack noise burst
+    const len = Math.floor(this.ctx.sampleRate * 0.09);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = isEnemy ? 1150 : 1650;
+    filter.Q.value = 0.9;
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(baseVol * 1.15, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+  }
+
+  playReload() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.26, 0.52].forEach((offset, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(idx === 2 ? 920 : 620, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(240, now + offset + 0.05);
+      gain.gain.setValueAtTime(0.08, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.06);
+    });
+  }
+
+  playHitmarker(isCrit = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isCrit ? 1950 : 1420, now);
+    osc.frequency.exponentialRampToValueAtTime(isCrit ? 2450 : 980, now + 0.055);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.065);
+  }
+}
+
+// ============================================================================
+// 3. PROCEDURAL TEXTURE & MATERIAL FACTORY
+// ============================================================================
+class TextureFactory {
+  static createAsphaltTexture(scene) {
+    const tex = new BABYLON.DynamicTexture('asphaltTex', { width: 512, height: 512 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#333940';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 6000; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const v = 42 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Subtle tactical road lane markings
+    ctx.fillStyle = 'rgba(220, 175, 70, 0.35)';
+    ctx.fillRect(14, 0, 6, 512);
+    ctx.fillRect(492, 0, 6, 512);
+    tex.update();
+    return tex;
+  }
+
+  static createConcreteTexture(scene, baseHex = '#6c737a', paneled = true) {
+    const tex = new BABYLON.DynamicTexture('concreteTex_' + baseHex + paneled, { width: 512, height: 512 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 4500; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const alpha = Math.random() * 0.08;
+      ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+      ctx.fillRect(x, y, 3, 3);
+    }
+
+    if (paneled) {
+      ctx.strokeStyle = 'rgba(20, 26, 32, 0.42)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 508, 508);
+      ctx.beginPath();
+      ctx.moveTo(0, 256);
+      ctx.lineTo(512, 256);
+      ctx.moveTo(256, 0);
+      ctx.lineTo(256, 512);
+      ctx.stroke();
+    }
+
+    tex.update();
+    return tex;
+  }
+
+  static createMetalPanelTexture(scene, baseHex = '#3b4856') {
+    const tex = new BABYLON.DynamicTexture('metalTex_' + baseHex, { width: 512, height: 512 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let y = 0; y < 512; y += 32) {
+      ctx.fillStyle = y % 64 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, y, 512, 16);
+    }
+
+    ctx.strokeStyle = 'rgba(15, 22, 30, 0.5)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 504, 504);
+
+    tex.update();
+    return tex;
+  }
+
+  static createHazardTexture(scene) {
+    const tex = new BABYLON.DynamicTexture('hazardTex', { width: 256, height: 256 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#d99626';
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.fillStyle = '#1b2026';
+    for (let i = -256; i < 512; i += 48) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 24, 0);
+      ctx.lineTo(i - 104, 256);
+      ctx.lineTo(i - 128, 256);
+      ctx.closePath();
+      ctx.fill();
+    }
+    tex.update();
+    return tex;
+  }
+
+  static createSignTexture(scene, title, subtitle, accentHex = '#e69d35') {
+    const tex = new BABYLON.DynamicTexture('signTex_' + title, { width: 512, height: 192 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#141c24';
+    ctx.fillRect(0, 0, 512, 192);
+
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 176);
+
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(24, 26, 12, 140);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px Inter, sans-serif';
+    ctx.fillText(title, 54, 82);
+
+    ctx.fillStyle = '#9fb0c4';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(subtitle, 54, 130);
+
+    tex.update();
+    return tex;
+  }
+
+  static createTacticalMapTexture(scene) {
+    const tex = new BABYLON.DynamicTexture('tacMapTex', { width: 512, height: 512 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#091924';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(72, 184, 208, 0.25)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 512; i += 32) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#48b8d0';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(70, 70, 372, 372);
+
+    ctx.fillStyle = 'rgba(230, 157, 53, 0.35)';
+    ctx.fillRect(280, 110, 130, 110);
+    ctx.fillStyle = '#e69d35';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('SECTOR 04 // GRID', 140, 260);
+    ctx.fillStyle = '#4ec978';
+    ctx.fillText('SIGNAL LOCK: ACTIVE', 140, 295);
+
+    tex.update();
+    return tex;
+  }
+
+  static createHelipadTexture(scene) {
+    const tex = new BABYLON.DynamicTexture('helipadTex', { width: 512, height: 512 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#2d333b';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = '#e69d35';
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.arc(256, 256, 210, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e6edf3';
+    ctx.fillRect(186, 156, 28, 200);
+    ctx.fillRect(298, 156, 28, 200);
+    ctx.fillRect(186, 242, 140, 28);
+
+    tex.update();
+    return tex;
+  }
+}
+
+// ============================================================================
+// 4. SQUADMATE & NPC CHARACTER SYSTEM
+// ============================================================================
+class TacticalCharacter {
+  constructor(scene, config) {
+    this.scene = scene;
+    this.name = config.name;
+    this.role = config.role;
+    this.followTarget = null;
+    this.followDistance = config.followDistance || 3.2;
+    this.moveSpeed = config.moveSpeed || 3.8;
+    this.walkCycle = 0;
+
+    this.root = new BABYLON.TransformNode(config.name + '_root', scene);
+    this.root.position = config.position.clone();
+
+    const uniformMat = new BABYLON.StandardMaterial(config.name + '_uniform', scene);
+    uniformMat.diffuseColor = config.uniformColor;
+
+    const vestMat = new BABYLON.StandardMaterial(config.name + '_vest', scene);
+    vestMat.diffuseColor = config.vestColor;
+
+    const skinMat = new BABYLON.StandardMaterial(config.name + '_skin', scene);
+    skinMat.diffuseColor = new BABYLON.Color3(0.76, 0.58, 0.45);
+
+    const visorMat = new BABYLON.StandardMaterial(config.name + '_visor', scene);
+    visorMat.diffuseColor = new BABYLON.Color3(0.1, 0.15, 0.2);
+    visorMat.emissiveColor = config.visorGlow || new BABYLON.Color3(0.1, 0.35, 0.45);
+
+    // Torso & Tactical Vest
+    this.torso = BABYLON.MeshBuilder.CreateBox(config.name + '_torso', { width: 0.48, height: 0.62, depth: 0.28 }, scene);
+    this.torso.position.y = 1.15;
+    this.torso.parent = this.root;
+    this.torso.material = uniformMat;
+
+    const vest = BABYLON.MeshBuilder.CreateBox(config.name + '_chestRig', { width: 0.52, height: 0.46, depth: 0.33 }, scene);
+    vest.position.y = 1.2;
+    vest.parent = this.root;
+    vest.material = vestMat;
+
+    // Head & Tactical Helmet
+    const head = BABYLON.MeshBuilder.CreateSphere(config.name + '_head', { diameter: 0.26 }, scene);
+    head.position.y = 1.62;
+    head.parent = this.root;
+    head.material = skinMat;
+
+    const helmet = BABYLON.MeshBuilder.CreateSphere(config.name + '_helmet', { diameter: 0.3, slice: 0.58 }, scene);
+    helmet.position.y = 1.64;
+    helmet.parent = this.root;
+    helmet.material = vestMat;
+
+    const visor = BABYLON.MeshBuilder.CreateBox(config.name + '_visorMesh', { width: 0.22, height: 0.08, depth: 0.14 }, scene);
+    visor.position.set(0, 1.62, 0.09);
+    visor.parent = this.root;
+    visor.material = visorMat;
+
+    // Articulated Limbs
+    this.leftLeg = BABYLON.MeshBuilder.CreateBox(config.name + '_legL', { width: 0.18, height: 0.82, depth: 0.2 }, scene);
+    this.leftLeg.position.set(-0.14, 0.42, 0);
+    this.leftLeg.parent = this.root;
+    this.leftLeg.material = uniformMat;
+
+    this.rightLeg = BABYLON.MeshBuilder.CreateBox(config.name + '_legR', { width: 0.18, height: 0.82, depth: 0.2 }, scene);
+    this.rightLeg.position.set(0.14, 0.42, 0);
+    this.rightLeg.parent = this.root;
+    this.rightLeg.material = uniformMat;
+
+    this.leftArm = BABYLON.MeshBuilder.CreateBox(config.name + '_armL', { width: 0.15, height: 0.58, depth: 0.16 }, scene);
+    this.leftArm.position.set(-0.34, 1.15, 0.06);
+    this.leftArm.parent = this.root;
+    this.leftArm.material = uniformMat;
+
+    this.rightArm = BABYLON.MeshBuilder.CreateBox(config.name + '_armR', { width: 0.15, height: 0.58, depth: 0.16 }, scene);
+    this.rightArm.position.set(0.34, 1.15, 0.06);
+    this.rightArm.parent = this.root;
+    this.rightArm.material = uniformMat;
+
+    // Service Carbine (for armed squadmate)
+    if (config.armed) {
+      const gunMat = new BABYLON.StandardMaterial(config.name + '_gunMat', scene);
+      gunMat.diffuseColor = new BABYLON.Color3(0.14, 0.16, 0.18);
+      const rifle = BABYLON.MeshBuilder.CreateBox(config.name + '_rifle', { width: 0.08, height: 0.14, depth: 0.68 }, scene);
+      rifle.position.set(0.18, 1.12, 0.26);
+      rifle.rotation.y = -0.25;
+      rifle.parent = this.root;
+      rifle.material = gunMat;
+    }
+
+    // Invisible interaction hitbox
+    this.collider = BABYLON.MeshBuilder.CreateCylinder(config.name + '_hit', { diameter: 0.85, height: 1.85 }, scene);
+    this.collider.position.y = 0.92;
+    this.collider.parent = this.root;
+    this.collider.isVisible = false;
+  }
+
+  update(dt, playerPos, obstacles) {
+    let moving = false;
+
+    if (this.followTarget) {
+      const toTarget = this.followTarget.subtract(this.root.position);
+      toTarget.y = 0;
+      const dist = toTarget.length();
+
+      if (dist > this.followDistance) {
+        moving = true;
+        const dir = toTarget.normalize();
+        const step = Math.min(dist - this.followDistance, this.moveSpeed * dt);
+        const nextPos = this.root.position.add(dir.scale(step));
+
+        // Simple obstacle avoidance check against walls/crates
+        let blocked = false;
+        for (const box of obstacles) {
+          if (
+            nextPos.x > box.minX - 0.55 &&
+            nextPos.x < box.maxX + 0.55 &&
+            nextPos.z > box.minZ - 0.55 &&
+            nextPos.z < box.maxZ + 0.55
+          ) {
+            blocked = true;
+            break;
+          }
+        }
+
+        if (!blocked) {
+          this.root.position.x = nextPos.x;
+          this.root.position.z = nextPos.z;
+        } else {
+          // Slide along X or Z if cornered
+          const slideX = new BABYLON.Vector3(this.root.position.x + dir.x * step, this.root.position.y, this.root.position.z);
+          const slideZ = new BABYLON.Vector3(this.root.position.x, this.root.position.y, this.root.position.z + dir.z * step);
+          if (!this.isPointBlocked(slideX, obstacles)) this.root.position.x = slideX.x;
+          else if (!this.isPointBlocked(slideZ, obstacles)) this.root.position.z = slideZ.z;
+        }
+
+        const targetYaw = Math.atan2(dir.x, dir.z);
+        this.root.rotation.y = this.lerpAngle(this.root.rotation.y, targetYaw, dt * 8);
+      } else {
+        // Face player when standing nearby
+        const lookDir = playerPos.subtract(this.root.position);
+        const targetYaw = Math.atan2(lookDir.x, lookDir.z);
+        this.root.rotation.y = this.lerpAngle(this.root.rotation.y, targetYaw, dt * 4);
+      }
+    } else {
+      // Idle squadmate looks toward player when within 12m
+      const lookDir = playerPos.subtract(this.root.position);
+      if (lookDir.length() < 12) {
+        const targetYaw = Math.atan2(lookDir.x, lookDir.z);
+        this.root.rotation.y = this.lerpAngle(this.root.rotation.y, targetYaw, dt * 3.5);
+      }
+    }
+
+    // Limb & breathing animation
+    if (moving) {
+      this.walkCycle += dt * 9.5;
+      const swing = Math.sin(this.walkCycle) * 0.45;
+      this.leftLeg.rotation.x = swing;
+      this.rightLeg.rotation.x = -swing;
+      this.leftArm.rotation.x = -swing * 0.6;
+      this.rightArm.rotation.x = swing * 0.35;
+      this.torso.position.y = 1.15 + Math.abs(Math.cos(this.walkCycle)) * 0.03;
+    } else {
+      this.walkCycle += dt * 2.2;
+      this.leftLeg.rotation.x = 0;
+      this.rightLeg.rotation.x = 0;
+      this.leftArm.rotation.x = Math.sin(this.walkCycle) * 0.03;
+      this.rightArm.rotation.x = -Math.sin(this.walkCycle) * 0.03;
+      this.torso.position.y = 1.15 + Math.sin(this.walkCycle) * 0.012;
+    }
+  }
+
+  isPointBlocked(pt, obstacles) {
+    for (const box of obstacles) {
+      if (pt.x > box.minX - 0.5 && pt.x < box.maxX + 0.5 && pt.z > box.minZ - 0.5 && pt.z < box.maxZ + 0.5) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  lerpAngle(a, b, t) {
+    let diff = b - a;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    return a + diff * Math.min(1, t);
+  }
+}
+
+// ============================================================================
+// 4B. HOSTILE COMBATANT AI & HITBOX SYSTEM
+// ============================================================================
+class EnemyCombatant {
+  constructor(scene, config) {
+    this.scene = scene;
+    this.id = config.id;
+    this.maxHealth = config.health || 90;
+    this.health = this.maxHealth;
+    this.isDead = false;
+    this.isAlerted = false;
+    this.fireCooldown = 0.6 + Math.random() * 1.1;
+    this.strafeDir = Math.random() > 0.5 ? 1 : -1;
+    this.strafeTimer = 1.5 + Math.random() * 2.0;
+    this.walkCycle = Math.random() * Math.PI * 2;
+    this.hitFlashTimer = 0;
+
+    this.root = new BABYLON.TransformNode('enemyRoot_' + this.id, scene);
+    this.root.position = config.position.clone();
+    this.root.rotation.y = config.yaw || 0;
+
+    this.uniformMat = new BABYLON.StandardMaterial('enemyUni_' + this.id, scene);
+    this.uniformMat.diffuseColor = new BABYLON.Color3(0.16, 0.17, 0.19);
+
+    this.armorMat = new BABYLON.StandardMaterial('enemyArm_' + this.id, scene);
+    this.armorMat.diffuseColor = new BABYLON.Color3(0.32, 0.14, 0.14);
+
+    const visorMat = new BABYLON.StandardMaterial('enemyVisor_' + this.id, scene);
+    visorMat.diffuseColor = new BABYLON.Color3(0.95, 0.18, 0.14);
+    visorMat.emissiveColor = new BABYLON.Color3(0.85, 0.12, 0.1);
+
+    const tagBody = (mesh, isHead = false) => {
+      mesh.parent = this.root;
+      mesh.isPickable = true;
+      mesh.metadata = { enemy: this, isHead };
+      return mesh;
+    };
+
+    // Torso & Tactical Rig
+    this.torso = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyTorso_' + this.id, { width: 0.48, height: 0.64, depth: 0.28 }, scene),
+      false
+    );
+    this.torso.position.y = 1.15;
+    this.torso.material = this.uniformMat;
+
+    const rig = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyRig_' + this.id, { width: 0.52, height: 0.46, depth: 0.34 }, scene),
+      false
+    );
+    rig.position.y = 1.2;
+    rig.material = this.armorMat;
+
+    // Head & Helmet (Critical Hit Zone)
+    const head = tagBody(
+      BABYLON.MeshBuilder.CreateSphere('enemyHead_' + this.id, { diameter: 0.28 }, scene),
+      true
+    );
+    head.position.y = 1.63;
+    head.material = this.uniformMat;
+
+    const helmet = tagBody(
+      BABYLON.MeshBuilder.CreateSphere('enemyHelm_' + this.id, { diameter: 0.32, slice: 0.6 }, scene),
+      true
+    );
+    helmet.position.y = 1.65;
+    helmet.material = this.armorMat;
+
+    const visor = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyVisorMesh_' + this.id, { width: 0.24, height: 0.08, depth: 0.15 }, scene),
+      true
+    );
+    visor.position.set(0, 1.63, 0.09);
+    visor.material = visorMat;
+
+    // Limbs
+    this.leftLeg = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyLegL_' + this.id, { width: 0.18, height: 0.82, depth: 0.2 }, scene),
+      false
+    );
+    this.leftLeg.position.set(-0.14, 0.42, 0);
+    this.leftLeg.material = this.uniformMat;
+
+    this.rightLeg = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyLegR_' + this.id, { width: 0.18, height: 0.82, depth: 0.2 }, scene),
+      false
+    );
+    this.rightLeg.position.set(0.14, 0.42, 0);
+    this.rightLeg.material = this.uniformMat;
+
+    this.leftArm = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyArmL_' + this.id, { width: 0.15, height: 0.56, depth: 0.16 }, scene),
+      false
+    );
+    this.leftArm.position.set(-0.34, 1.16, 0.12);
+    this.leftArm.material = this.uniformMat;
+
+    this.rightArm = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyArmR_' + this.id, { width: 0.15, height: 0.56, depth: 0.16 }, scene),
+      false
+    );
+    this.rightArm.position.set(0.34, 1.16, 0.12);
+    this.rightArm.material = this.uniformMat;
+
+    // Hostile Assault Rifle
+    const gunMat = new BABYLON.StandardMaterial('enemyGun_' + this.id, scene);
+    gunMat.diffuseColor = new BABYLON.Color3(0.08, 0.09, 0.1);
+    this.rifle = tagBody(
+      BABYLON.MeshBuilder.CreateBox('enemyRifle_' + this.id, { width: 0.08, height: 0.14, depth: 0.72 }, scene),
+      false
+    );
+    this.rifle.position.set(0.18, 1.18, 0.34);
+    this.rifle.material = gunMat;
+  }
+
+  takeDamage(amount, isHead = false) {
+    if (this.isDead) return false;
+    this.isAlerted = true;
+    this.health -= amount;
+    this.hitFlashTimer = 0.12;
+    this.armorMat.emissiveColor = new BABYLON.Color3(0.85, 0.35, 0.15);
+
+    if (this.health <= 0) {
+      this.health = 0;
+      this.isDead = true;
+      this.root.rotation.x = -Math.PI * 0.48;
+      this.root.position.y = 0.28;
+      this.root.getChildMeshes().forEach((m) => {
+        m.isPickable = false;
+      });
+      return true; // Killed
+    }
+    return false;
+  }
+
+  getMuzzleWorldPos() {
+    return this.root.position.add(new BABYLON.Vector3(0, 1.25, 0));
+  }
+
+  update(dt, game) {
+    if (this.isDead) return;
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer -= dt;
+      if (this.hitFlashTimer <= 0) {
+        this.armorMat.emissiveColor = new BABYLON.Color3(0, 0, 0);
+      }
+    }
+
+    const playerPos = game.playerCollider.position;
+    const toPlayer = playerPos.subtract(this.root.position);
+    toPlayer.y = 0;
+    const dist = toPlayer.length();
+
+    // Detection check (28m range + line of sight)
+    if (!this.isAlerted && dist < 28) {
+      if (game.hasLineOfSight(this.getMuzzleWorldPos(), playerPos.add(new BABYLON.Vector3(0, 0.3, 0)))) {
+        this.isAlerted = true;
+      }
+    }
+
+    if (!this.isAlerted) {
+      // Idle guard scan
+      this.walkCycle += dt * 1.6;
+      this.torso.position.y = 1.15 + Math.sin(this.walkCycle) * 0.012;
+      return;
+    }
+
+    // Face player smoothly
+    const targetYaw = Math.atan2(toPlayer.x, toPlayer.z);
+    let diff = targetYaw - this.root.rotation.y;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    this.root.rotation.y += diff * Math.min(1, dt * 7.5);
+
+    // Tactical strafe & advance movement
+    this.strafeTimer -= dt;
+    if (this.strafeTimer <= 0) {
+      this.strafeDir *= -1;
+      this.strafeTimer = 1.4 + Math.random() * 2.2;
+    }
+
+    const forward = new BABYLON.Vector3(Math.sin(this.root.rotation.y), 0, Math.cos(this.root.rotation.y));
+    const right = new BABYLON.Vector3(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y));
+    let moveVec = right.scale(this.strafeDir * 0.75);
+    if (dist > 15) {
+      moveVec = moveVec.add(forward.scale(0.85));
+    } else if (dist < 6.5) {
+      moveVec = moveVec.subtract(forward.scale(0.65));
+    }
+
+    if (moveVec.lengthSquared() > 0.01) {
+      moveVec.normalize();
+      const step = moveVec.scale(2.4 * dt);
+      const nextPos = this.root.position.add(step);
+      let blocked = false;
+      for (const box of game.npcObstacles) {
+        if (nextPos.x > box.minX - 0.5 && nextPos.x < box.maxX + 0.5 && nextPos.z > box.minZ - 0.5 && nextPos.z < box.maxZ + 0.5) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        this.root.position.x = nextPos.x;
+        this.root.position.z = nextPos.z;
+        this.walkCycle += dt * 8.5;
+        const swing = Math.sin(this.walkCycle) * 0.38;
+        this.leftLeg.rotation.x = swing;
+        this.rightLeg.rotation.x = -swing;
+      } else {
+        this.strafeDir *= -1;
+      }
+    }
+
+    // Fire at player if line of sight is clear
+    this.fireCooldown -= dt;
+    if (this.fireCooldown <= 0 && dist < 34) {
+      const origin = this.getMuzzleWorldPos();
+      const targetPt = game.camera.position.clone();
+      if (game.hasLineOfSight(origin, targetPt)) {
+        const diffSetting = game.saveManager.data.settings.difficulty;
+        this.fireCooldown = diffSetting === 'easy' ? 1.55 : diffSetting === 'normal' ? 1.15 : 0.85;
+        game.enemyFireAtPlayer(this, origin, targetPt);
+      } else {
+        this.fireCooldown = 0.45;
+      }
+    }
+  }
+
+  dispose() {
+    if (this.root && !this.root.isDisposed()) {
+      this.root.dispose();
+    }
+  }
+}
+
+// ============================================================================
+// 5. MAIN GAME ENGINE & CAMPAIGN CONTROLLER
+// ============================================================================
+class FrontlineGame {
+  constructor() {
+    this.canvas = document.getElementById('renderCanvas');
+    this.engine = new BABYLON.Engine(this.canvas, true, { preserveDrawingBuffer: false, stencil: true });
+    this.saveManager = new SaveManager();
+    this.sound = new SoundEngine();
+
+    // Runtime state
+    this.isPlaying = false;
+    this.isPaused = false;
+    this.isPuzzleOpen = false;
+    this.isBriefingOpen = false;
+    this.missionElapsed = 0;
+    this.playerHealth = 100;
+    this.lastDamageTime = 0;
+
+    // FPS Weapon & Combat State
+    this.weapons = {
+      rifle: {
+        id: 'rifle',
+        name: 'M4A1-T CARBINE',
+        mode: 'AUTO // 5.56',
+        magSize: 30,
+        mag: 30,
+        reserve: 180,
+        maxReserve: 180,
+        fireRate: 0.105,
+        auto: true,
+        damage: 32,
+        headMult: 2.4,
+        hipSpread: 0.022,
+        adsSpread: 0.004,
+        recoilKick: 0.028
+      },
+      pistol: {
+        id: 'pistol',
+        name: 'M17-T SIDEARM',
+        mode: 'SEMI // 9MM',
+        magSize: 15,
+        mag: 15,
+        reserve: 90,
+        maxReserve: 90,
+        fireRate: 0.18,
+        auto: false,
+        damage: 24,
+        headMult: 2.5,
+        hipSpread: 0.018,
+        adsSpread: 0.003,
+        recoilKick: 0.022
+      }
+    };
+    this.currentWeaponKey = 'rifle';
+    this.isFiring = false;
+    this.isADS = false;
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    this.fireTimer = 0;
+    this.recoilPitch = 0;
+    this.weaponKickZ = 0;
+    this.weaponSwayTime = 0;
+    this.muzzleFlashTimer = 0;
+    this.enemies = [];
+    this.tracers = [];
+    this.enemiesKilled = 0;
+    this.jammerHealth = [100, 100, 100];
+    this.vanceFireTimer = 0;
+    this.spawnedWaves = {};
+
+    // Player movement state
+    this.keys = {};
+    this.verticalVel = 0;
+    this.isGrounded = true;
+    this.isCrouching = false;
+    this.standingEllipsoidY = 0.85;
+    this.crouchingEllipsoidY = 0.43;
+    this.currentEllipsoidY = 0.85;
+    this.standingEyeOffset = 0.78;
+    this.crouchingEyeOffset = 0.46;
+    this.currentEyeOffset = 0.78;
+    this.footstepTimer = 0;
+
+    // Mission progression
+    this.currentMission = this.saveManager.data.settings.selectedMission || 1;
+    this.missionStage = 0;
+    this.powerFailed = false;
+    this.jammersDisabled = [false, false, false];
+    this.jammerVisuals = [];
+    this.laserBeams = [];
+    this.laserHitCooldown = 0;
+    this.animatedProps = [];
+    this.missionMeshes = [];
+    this.missionNodes = [];
+    this.interactables = [];
+    this.activeInteractable = null;
+    this.npcObstacles = [];
+    this.interiorLights = [];
+    this.emergencyLights = [];
+    this.subtitleTimeout = null;
+    this.toastTimeout = null;
+    this.hitmarkerTimeout = null;
+    this.waterTime = 0;
+
+    this.setupScene();
+    this.setupFirstPersonWeapons();
+    this.setupBaseLighting();
+    this.loadMissionEnvironment(this.currentMission);
+    this.applyGraphicsQuality(this.saveManager.data.settings.graphics);
+    this.bindUI();
+    this.syncSettingsUI();
+    this.refreshMainMenuUI();
+
+    window.addEventListener('resize', () => {
+      this.engine.resize();
+    });
+
+    this.engine.runRenderLoop(() => {
+      const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
+      this.update(dt);
+      this.scene.render();
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // FIRST-PERSON 3D WEAPON VIEWMODELS (M4A1-T CARBINE & M17-T SIDEARM)
+  // --------------------------------------------------------------------------
+  setupFirstPersonWeapons() {
+    this.weaponRoot = new BABYLON.TransformNode('wpn_root', this.scene);
+    this.weaponRoot.parent = this.camera;
+    this.weaponRoot.position.set(0.24, -0.22, 0.48);
+
+    const gunMetal = new BABYLON.StandardMaterial('wpn_metalMat', this.scene);
+    gunMetal.diffuseColor = new BABYLON.Color3(0.14, 0.16, 0.18);
+    gunMetal.specularColor = new BABYLON.Color3(0.4, 0.45, 0.5);
+
+    const polymerTan = new BABYLON.StandardMaterial('wpn_tanMat', this.scene);
+    polymerTan.diffuseColor = new BABYLON.Color3(0.36, 0.32, 0.25);
+
+    const opticGlass = new BABYLON.StandardMaterial('wpn_opticGlass', this.scene);
+    opticGlass.diffuseColor = new BABYLON.Color3(0.1, 0.4, 0.45);
+    opticGlass.alpha = 0.28;
+
+    const reticleDotMat = new BABYLON.StandardMaterial('wpn_reticleDot', this.scene);
+    reticleDotMat.disableLighting = true;
+    reticleDotMat.emissiveColor = new BABYLON.Color3(0.25, 1.0, 0.55);
+
+    // 1. M4A1-T CARBINE MODEL
+    this.rifleMeshGroup = new BABYLON.TransformNode('wpn_rifleGroup', this.scene);
+    this.rifleMeshGroup.parent = this.weaponRoot;
+
+    const receiver = BABYLON.MeshBuilder.CreateBox('wpn_r_rec', { width: 0.055, height: 0.085, depth: 0.32 }, this.scene);
+    receiver.parent = this.rifleMeshGroup;
+    receiver.material = gunMetal;
+    receiver.isPickable = false;
+
+    const handguard = BABYLON.MeshBuilder.CreateBox('wpn_r_hg', { width: 0.052, height: 0.068, depth: 0.28 }, this.scene);
+    handguard.position.set(0, 0.006, 0.28);
+    handguard.parent = this.rifleMeshGroup;
+    handguard.material = polymerTan;
+    handguard.isPickable = false;
+
+    const barrel = BABYLON.MeshBuilder.CreateCylinder('wpn_r_barrel', { diameter: 0.022, height: 0.22 }, this.scene);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.008, 0.48);
+    barrel.parent = this.rifleMeshGroup;
+    barrel.material = gunMetal;
+    barrel.isPickable = false;
+
+    const mag = BABYLON.MeshBuilder.CreateBox('wpn_r_mag', { width: 0.042, height: 0.16, depth: 0.075 }, this.scene);
+    mag.position.set(0, -0.1, 0.08);
+    mag.rotation.x = 0.18;
+    mag.parent = this.rifleMeshGroup;
+    mag.material = polymerTan;
+    mag.isPickable = false;
+
+    // Holographic Sight Frame + Glowing Dot
+    const holoHood = BABYLON.MeshBuilder.CreateBox('wpn_r_holo', { width: 0.056, height: 0.048, depth: 0.07 }, this.scene);
+    holoHood.position.set(0, 0.068, -0.02);
+    holoHood.parent = this.rifleMeshGroup;
+    holoHood.material = gunMetal;
+    holoHood.isPickable = false;
+
+    const holoLens = BABYLON.MeshBuilder.CreatePlane('wpn_r_lens', { width: 0.044, height: 0.036 }, this.scene);
+    holoLens.position.set(0, 0.068, -0.02);
+    holoLens.parent = this.rifleMeshGroup;
+    holoLens.material = opticGlass;
+    holoLens.isPickable = false;
+
+    const holoDot = BABYLON.MeshBuilder.CreateSphere('wpn_r_dot', { diameter: 0.005 }, this.scene);
+    holoDot.position.set(0, 0.068, -0.02);
+    holoDot.parent = this.rifleMeshGroup;
+    holoDot.material = reticleDotMat;
+    holoDot.isPickable = false;
+
+    // 2. M17-T TACTICAL SIDEARM MODEL
+    this.pistolMeshGroup = new BABYLON.TransformNode('wpn_pistolGroup', this.scene);
+    this.pistolMeshGroup.parent = this.weaponRoot;
+    this.pistolMeshGroup.setEnabled(false);
+
+    const pSlide = BABYLON.MeshBuilder.CreateBox('wpn_p_slide', { width: 0.038, height: 0.046, depth: 0.24 }, this.scene);
+    pSlide.position.set(0, 0.02, 0.06);
+    pSlide.parent = this.pistolMeshGroup;
+    pSlide.material = polymerTan;
+    pSlide.isPickable = false;
+
+    const pFrame = BABYLON.MeshBuilder.CreateBox('wpn_p_frame', { width: 0.034, height: 0.032, depth: 0.22 }, this.scene);
+    pFrame.position.set(0, -0.015, 0.05);
+    pFrame.parent = this.pistolMeshGroup;
+    pFrame.material = gunMetal;
+    pFrame.isPickable = false;
+
+    const pGrip = BABYLON.MeshBuilder.CreateBox('wpn_p_grip', { width: 0.036, height: 0.12, depth: 0.055 }, this.scene);
+    pGrip.position.set(0, -0.075, -0.03);
+    pGrip.rotation.x = -0.22;
+    pGrip.parent = this.pistolMeshGroup;
+    pGrip.material = polymerTan;
+    pGrip.isPickable = false;
+
+    // Muzzle Flash Mesh & Dynamic Light
+    const flashMat = new BABYLON.StandardMaterial('wpn_flashMat', this.scene);
+    flashMat.disableLighting = true;
+    flashMat.emissiveColor = new BABYLON.Color3(1.0, 0.78, 0.32);
+
+    this.muzzleFlashMesh = BABYLON.MeshBuilder.CreateSphere('wpn_muzzleFlash', { diameter: 0.13 }, this.scene);
+    this.muzzleFlashMesh.scaling.set(0.7, 0.7, 2.2);
+    this.muzzleFlashMesh.position.set(0, 0.01, 0.62);
+    this.muzzleFlashMesh.parent = this.weaponRoot;
+    this.muzzleFlashMesh.material = flashMat;
+    this.muzzleFlashMesh.isVisible = false;
+    this.muzzleFlashMesh.isPickable = false;
+
+    this.muzzleLight = new BABYLON.PointLight('wpn_muzzleLight', new BABYLON.Vector3(0, 0, 0), this.scene);
+    this.muzzleLight.diffuse = new BABYLON.Color3(1.0, 0.75, 0.35);
+    this.muzzleLight.intensity = 0;
+    this.muzzleLight.range = 10;
+  }
+
+  switchWeapon(key) {
+    if (this.currentWeaponKey === key || !this.weapons[key]) return;
+    this.currentWeaponKey = key;
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    this.rifleMeshGroup.setEnabled(key === 'rifle');
+    this.pistolMeshGroup.setEnabled(key === 'pistol');
+    this.muzzleFlashMesh.position.z = key === 'rifle' ? 0.62 : 0.24;
+    this.sound.playInteract('terminal');
+    this.updateAmmoHUD();
+  }
+
+  triggerReload() {
+    const w = this.weapons[this.currentWeaponKey];
+    if (this.isReloading || w.mag >= w.magSize || w.reserve <= 0) return;
+    this.isReloading = true;
+    this.isADS = false;
+    this.reloadTimer = 1.15;
+    this.sound.playReload();
+    this.updateAmmoHUD();
+  }
+
+  updateAmmoHUD() {
+    const w = this.weapons[this.currentWeaponKey];
+    document.getElementById('hudWeaponName').textContent = w.name;
+    document.getElementById('hudWeaponMode').textContent = this.isReloading ? 'RELOADING...' : w.mode;
+    const magEl = document.getElementById('hudAmmoMag');
+    magEl.textContent = this.isReloading ? '--' : w.mag;
+    magEl.classList.toggle('low', !this.isReloading && w.mag <= Math.ceil(w.magSize * 0.25));
+    document.getElementById('hudAmmoReserve').textContent = `/ ${w.reserve}`;
+    document.getElementById('hudKillsVal').textContent = `${this.enemiesKilled}`;
+  }
+
+  firePlayerWeapon() {
+    if (!this.isPlaying || this.isPaused || this.isPuzzleOpen || this.isBriefingOpen || this.isReloading) return;
+    const w = this.weapons[this.currentWeaponKey];
+    if (this.fireTimer > 0) return;
+
+    if (w.mag <= 0) {
+      if (w.reserve > 0) {
+        this.triggerReload();
+      } else {
+        this.sound.playInteract('error');
+        this.fireTimer = 0.25;
+      }
+      return;
+    }
+
+    w.mag -= 1;
+    this.fireTimer = w.fireRate;
+    this.weaponKickZ = 0.065;
+    this.recoilPitch += w.recoilKick * (this.isADS ? 0.6 : 1.0);
+    this.muzzleFlashTimer = 0.045;
+    this.muzzleFlashMesh.isVisible = true;
+    this.muzzleFlashMesh.rotation.z = Math.random() * Math.PI * 2;
+    this.muzzleLight.position.copyFrom(this.camera.position);
+    this.muzzleLight.intensity = 2.2;
+
+    this.sound.playGunshot(w.id, false);
+    this.updateAmmoHUD();
+
+    // Alert nearby enemies to gunfire
+    const pPos = this.playerCollider.position;
+    this.enemies.forEach((enemy) => {
+      if (!enemy.isDead && BABYLON.Vector3.Distance(enemy.root.position, pPos) < 34) {
+        enemy.isAlerted = true;
+      }
+    });
+
+    // Raycast Ballistics with Dynamic Spread
+    const baseRay = this.camera.getForwardRay(130);
+    const spread = this.isADS ? w.adsSpread : w.hipSpread;
+    const dir = baseRay.direction.clone();
+    dir.x += (Math.random() - 0.5) * spread * 2;
+    dir.y += (Math.random() - 0.5) * spread * 2;
+    dir.z += (Math.random() - 0.5) * spread * 2;
+    dir.normalize();
+
+    const shotRay = new BABYLON.Ray(baseRay.origin, dir, 130);
+    const hit = this.scene.pickWithRay(
+      shotRay,
+      (mesh) =>
+        mesh.isPickable &&
+        mesh.isEnabled() &&
+        mesh !== this.playerCollider &&
+        !mesh.name.startsWith('wpn_') &&
+        !mesh.name.startsWith('tracer_')
+    );
+
+    const muzzleWorld = this.weaponRoot.getAbsolutePosition().add(dir.scale(0.45));
+    const endPoint = hit && hit.hit && hit.pickedPoint ? hit.pickedPoint : baseRay.origin.add(dir.scale(95));
+    this.spawnTracer(muzzleWorld, endPoint, new BABYLON.Color3(1.0, 0.85, 0.35));
+
+    if (hit && hit.hit && hit.pickedMesh) {
+      const meta = hit.pickedMesh.metadata;
+      if (meta && meta.enemy && !meta.enemy.isDead) {
+        const isHead = !!meta.isHead;
+        const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
+        const killed = meta.enemy.takeDamage(dmg, isHead);
+        this.sound.playHitmarker(isHead);
+        this.showHitmarker(isHead);
+        if (killed) {
+          this.enemiesKilled += 1;
+          this.updateAmmoHUD();
+        }
+      } else if (meta && typeof meta.jammerIndex === 'number') {
+        const idx = meta.jammerIndex;
+        if (this.currentMission === 2 && this.missionStage === 1 && !this.jammersDisabled[idx]) {
+          this.jammerHealth[idx] -= w.damage;
+          this.sound.playHitmarker(false);
+          this.showHitmarker(false);
+          if (this.jammerHealth[idx] <= 0) {
+            this.handleJammerDisable(idx);
+          }
+        }
+      }
+    }
+
+    if (w.mag === 0 && w.reserve > 0) {
+      setTimeout(() => {
+        if (this.isPlaying && this.weapons[this.currentWeaponKey].mag === 0) {
+          this.triggerReload();
+        }
+      }, 180);
+    }
+  }
+
+  enemyFireAtPlayer(enemy, origin, targetPt) {
+    this.sound.playGunshot('rifle', true);
+    const toTarget = targetPt.subtract(origin).normalize();
+    const diff = this.saveManager.data.settings.difficulty;
+    const inaccuracy = diff === 'easy' ? 0.14 : diff === 'normal' ? 0.095 : 0.06;
+    toTarget.x += (Math.random() - 0.5) * inaccuracy;
+    toTarget.y += (Math.random() - 0.5) * inaccuracy;
+    toTarget.z += (Math.random() - 0.5) * inaccuracy;
+    toTarget.normalize();
+
+    const endPt = origin.add(toTarget.scale(35));
+    this.spawnTracer(origin, endPt, new BABYLON.Color3(1.0, 0.25, 0.18));
+
+    // Check proximity of tracer ray to player
+    const toPlayer = this.camera.position.subtract(origin);
+    const proj = BABYLON.Vector3.Dot(toPlayer, toTarget);
+    if (proj > 0 && proj < 36) {
+      const closest = origin.add(toTarget.scale(proj));
+      const missDist = BABYLON.Vector3.Distance(closest, this.camera.position);
+      const hitRadius = this.isCrouching ? 0.36 : 0.52;
+      if (missDist <= hitRadius) {
+        const dmg = diff === 'easy' ? 7 : diff === 'normal' ? 11 : 16;
+        this.applyPlayerDamage(dmg);
+      }
+    }
+  }
+
+  applyPlayerDamage(amount) {
+    if (!this.isPlaying || this.missionStage >= 5) return;
+    this.playerHealth = Math.max(0, this.playerHealth - amount);
+    this.lastDamageTime = this.missionElapsed;
+    this.updateHealthHUD();
+
+    const flash = document.getElementById('damageFlash');
+    flash.style.opacity = '0.78';
+    setTimeout(() => {
+      flash.style.opacity = '0';
+    }, 240);
+
+    if (this.playerHealth <= 0) {
+      this.showToast('SUIT CRITICAL — RESTORING TACTICAL INSERTION');
+      this.playerHealth = 100;
+      this.updateHealthHUD();
+      if (this.saveManager.data.checkpoint && this.saveManager.data.checkpoint.missionId === this.currentMission) {
+        this.startMission(true);
+      } else {
+        this.startMission(false, this.currentMission);
+      }
+    }
+  }
+
+  updateHealthHUD() {
+    document.getElementById('hudHealthVal').textContent = `${Math.round(this.playerHealth)}%`;
+    const bar = document.getElementById('hudHealthBar');
+    bar.style.width = `${this.playerHealth}%`;
+    bar.style.backgroundColor =
+      this.playerHealth <= 35 ? 'var(--accent-red)' : this.playerHealth <= 65 ? 'var(--accent-amber)' : 'var(--accent-green)';
+  }
+
+  showHitmarker(isCrit = false) {
+    const hm = document.getElementById('hitmarker');
+    hm.classList.toggle('crit', isCrit);
+    hm.classList.add('show');
+    if (this.hitmarkerTimeout) clearTimeout(this.hitmarkerTimeout);
+    this.hitmarkerTimeout = setTimeout(() => {
+      hm.classList.remove('show');
+    }, 140);
+  }
+
+  spawnTracer(startPos, endPos, color) {
+    const dist = BABYLON.Vector3.Distance(startPos, endPos);
+    if (dist < 0.2) return;
+    const beam = BABYLON.MeshBuilder.CreateCylinder(
+      'tracer_' + Math.random(),
+      { diameter: 0.032, height: Math.min(dist, 2.8) },
+      this.scene
+    );
+    const mat = new BABYLON.StandardMaterial('tracerMat_' + Math.random(), this.scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = color;
+    beam.material = mat;
+    beam.isPickable = false;
+
+    const dir = endPos.subtract(startPos).normalize();
+    beam.position = startPos.add(dir.scale(1.4));
+    beam.lookAt(endPos);
+    beam.rotate(BABYLON.Axis.X, Math.PI / 2, BABYLON.Space.LOCAL);
+
+    this.tracers.push({ mesh: beam, mat, dir, speed: 135, life: Math.min(0.32, dist / 135) });
+  }
+
+  hasLineOfSight(fromPos, toPos) {
+    const diff = toPos.subtract(fromPos);
+    const dist = diff.length();
+    if (dist < 0.5) return true;
+    const ray = new BABYLON.Ray(fromPos, diff.normalize(), dist - 0.35);
+    const hit = this.scene.pickWithRay(
+      ray,
+      (m) =>
+        m.checkCollisions &&
+        m.isVisible &&
+        m !== this.playerCollider &&
+        !m.name.startsWith('enemy') &&
+        !m.name.startsWith('Sgt_') &&
+        !m.name.startsWith('Tech_')
+    );
+    return !(hit && hit.hit);
+  }
+
+  spawnEnemySquad(waveKey, coordsList) {
+    if (this.spawnedWaves[waveKey]) return;
+    this.spawnedWaves[waveKey] = true;
+    const diff = this.saveManager.data.settings.difficulty;
+    const hp = diff === 'easy' ? 75 : diff === 'normal' ? 95 : 120;
+
+    coordsList.forEach((pt, i) => {
+      const enemy = new EnemyCombatant(this.scene, {
+        id: `${waveKey}_${i}`,
+        position: new BABYLON.Vector3(pt.x, 0.12, pt.z),
+        yaw: pt.yaw || 0,
+        health: hp
+      });
+      this.enemies.push(enemy);
+    });
+  }
+
+  clearEnemiesAndTracers() {
+    this.enemies.forEach((e) => e.dispose());
+    this.enemies = [];
+    this.tracers.forEach((t) => {
+      if (t.mesh && !t.mesh.isDisposed()) t.mesh.dispose();
+      if (t.mat) t.mat.dispose();
+    });
+    this.tracers = [];
+    this.spawnedWaves = {};
+  }
+
+  // --------------------------------------------------------------------------
+  // SCENE & COASTAL MILITARY OUTPOST CONSTRUCTION
+  // --------------------------------------------------------------------------
+  setupScene() {
+    this.scene = new BABYLON.Scene(this.engine);
+    this.scene.clearColor = new BABYLON.Color4(0.56, 0.67, 0.76, 1.0);
+    this.scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+    this.scene.fogColor = new BABYLON.Color3(0.58, 0.68, 0.76);
+    this.scene.fogDensity = 0.0065;
+    this.scene.collisionsEnabled = true;
+
+    // Invisible Player Collider Mesh (handles moveWithCollisions & crouch ellipsoid)
+    this.playerCollider = BABYLON.MeshBuilder.CreateBox('playerCollider', { size: 0.1 }, this.scene);
+    this.playerCollider.isVisible = false;
+    this.playerCollider.isPickable = false;
+    this.playerCollider.checkCollisions = true;
+    this.playerCollider.ellipsoid = new BABYLON.Vector3(0.42, this.standingEllipsoidY, 0.42);
+    this.playerCollider.ellipsoidOffset = new BABYLON.Vector3(0, 0, 0);
+    this.playerCollider.position.set(0, 0.14 + this.standingEllipsoidY, -24);
+
+    // First-Person UniversalCamera synced to playerCollider
+    this.camera = new BABYLON.UniversalCamera(
+      'playerCam',
+      new BABYLON.Vector3(0, 0.14 + this.standingEllipsoidY + this.standingEyeOffset, -24),
+      this.scene
+    );
+    this.camera.minZ = 0.15;
+    this.camera.maxZ = 450;
+    this.camera.fov = 1.05;
+    this.camera.checkCollisions = false;
+    this.camera.keysUp = [];
+    this.camera.keysDown = [];
+    this.camera.keysLeft = [];
+    this.camera.keysRight = [];
+
+    // Sky Dome
+    this.skyDome = BABYLON.MeshBuilder.CreateSphere('skyDome', { diameter: 420, sideOrientation: BABYLON.Mesh.BACKSIDE }, this.scene);
+    this.skyMat = new BABYLON.StandardMaterial('skyMat', this.scene);
+    this.skyMat.disableLighting = true;
+    this.skyMat.emissiveColor = new BABYLON.Color3(0.52, 0.64, 0.74);
+    this.skyDome.material = this.skyMat;
+    this.skyDome.isPickable = false;
+  }
+
+  setupBaseLighting() {
+    this.hemiLight = new BABYLON.HemisphericLight('hemiLight', new BABYLON.Vector3(0, 1, 0), this.scene);
+    this.hemiLight.intensity = 0.65;
+    this.hemiLight.diffuse = new BABYLON.Color3(0.84, 0.9, 0.96);
+    this.hemiLight.groundColor = new BABYLON.Color3(0.28, 0.31, 0.33);
+
+    this.sunLight = new BABYLON.DirectionalLight('sunLight', new BABYLON.Vector3(-0.45, -0.82, 0.35), this.scene);
+    this.sunLight.position = new BABYLON.Vector3(35, 55, -25);
+    this.sunLight.intensity = 1.15;
+    this.sunLight.diffuse = new BABYLON.Color3(1.0, 0.96, 0.9);
+  }
+
+  clearMissionEnvironment() {
+    this.missionMeshes.forEach((m) => {
+      if (m && !m.isDisposed()) m.dispose();
+    });
+    this.missionNodes.forEach((n) => {
+      if (n && !n.isDisposed()) n.dispose();
+    });
+    this.interiorLights.forEach((l) => l.dispose());
+    this.emergencyLights.forEach((l) => l.dispose());
+
+    if (this.vance && this.vance.root) this.vance.root.dispose();
+    if (this.reyes && this.reyes.root) this.reyes.root.dispose();
+    this.clearEnemiesAndTracers();
+
+    this.missionMeshes = [];
+    this.missionNodes = [];
+    this.interiorLights = [];
+    this.emergencyLights = [];
+    this.interactables = [];
+    this.npcObstacles = [];
+    this.animatedProps = [];
+    this.jammerVisuals = [];
+    this.laserBeams = [];
+    this.activeInteractable = null;
+  }
+
+  loadMissionEnvironment(missionId) {
+    this.clearMissionEnvironment();
+    this.currentMission = missionId;
+
+    if (missionId === 2) {
+      // Twilight / Coastal Storm Dusk Atmosphere for Mission 02
+      this.scene.clearColor = new BABYLON.Color4(0.18, 0.25, 0.34, 1.0);
+      this.scene.fogColor = new BABYLON.Color3(0.20, 0.27, 0.36);
+      this.skyMat.emissiveColor = new BABYLON.Color3(0.18, 0.25, 0.35);
+      this.hemiLight.intensity = 0.52;
+      this.hemiLight.diffuse = new BABYLON.Color3(0.62, 0.72, 0.88);
+      this.sunLight.intensity = 0.88;
+      this.sunLight.diffuse = new BABYLON.Color3(0.95, 0.74, 0.56);
+      this.sunLight.direction = new BABYLON.Vector3(0.55, -0.68, -0.45);
+
+      this.buildMission2Environment();
+      this.buildMission2Characters();
+      this.setupMission2Lights();
+    } else {
+      // Overcast Coastal Daylight Atmosphere for Mission 01
+      this.scene.clearColor = new BABYLON.Color4(0.56, 0.67, 0.76, 1.0);
+      this.scene.fogColor = new BABYLON.Color3(0.58, 0.68, 0.76);
+      this.skyMat.emissiveColor = new BABYLON.Color3(0.52, 0.64, 0.74);
+      this.hemiLight.intensity = 0.65;
+      this.hemiLight.diffuse = new BABYLON.Color3(0.84, 0.9, 0.96);
+      this.sunLight.intensity = 1.15;
+      this.sunLight.diffuse = new BABYLON.Color3(1.0, 0.96, 0.9);
+      this.sunLight.direction = new BABYLON.Vector3(-0.45, -0.82, 0.35);
+
+      this.buildEnvironment();
+      this.buildCharacters();
+      this.setupMission1Lights();
+    }
+
+    this.applyGraphicsQuality(this.saveManager.data.settings.graphics);
+  }
+
+  addStaticBox(name, opts, pos, mat, options = {}) {
+    const mesh = BABYLON.MeshBuilder.CreateBox(name, opts, this.scene);
+    mesh.position.set(pos.x, pos.y, pos.z);
+    if (options.rotY) mesh.rotation.y = options.rotY;
+    mesh.material = mat;
+    mesh.checkCollisions = options.collide !== false;
+    mesh.receiveShadows = true;
+    this.missionMeshes.push(mesh);
+
+    if (this.shadowGenerator && options.castShadow) {
+      this.shadowGenerator.addShadowCaster(mesh);
+    }
+
+    if (options.npcBlock) {
+      const hw = (opts.width || 1) * 0.5;
+      const hd = (opts.depth || 1) * 0.5;
+      this.npcObstacles.push({
+        minX: pos.x - hw,
+        maxX: pos.x + hw,
+        minZ: pos.z - hd,
+        maxZ: pos.z + hd
+      });
+    }
+    return mesh;
+  }
+
+  // --------------------------------------------------------------------------
+  // MISSION 01 ENVIRONMENT: OUTPOST VANGUARD (SECTOR 04)
+  // --------------------------------------------------------------------------
+  buildEnvironment() {
+    const asphaltMat = new BABYLON.StandardMaterial('asphaltMat', this.scene);
+    const asphaltTex = TextureFactory.createAsphaltTexture(this.scene);
+    asphaltTex.uScale = 12;
+    asphaltTex.vScale = 12;
+    asphaltMat.diffuseTexture = asphaltTex;
+    asphaltMat.specularColor = new BABYLON.Color3(0.12, 0.14, 0.16);
+
+    const concreteMat = new BABYLON.StandardMaterial('concreteMat', this.scene);
+    const concreteTex = TextureFactory.createConcreteTexture(this.scene, '#6e767d', true);
+    concreteTex.uScale = 3;
+    concreteTex.vScale = 2;
+    concreteMat.diffuseTexture = concreteTex;
+
+    const floorMat = new BABYLON.StandardMaterial('floorMat', this.scene);
+    const floorTex = TextureFactory.createConcreteTexture(this.scene, '#4b5259', false);
+    floorTex.uScale = 5;
+    floorTex.vScale = 5;
+    floorMat.diffuseTexture = floorTex;
+
+    const metalBlueMat = new BABYLON.StandardMaterial('metalBlueMat', this.scene);
+    metalBlueMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#36495a');
+
+    const oliveMetalMat = new BABYLON.StandardMaterial('oliveMat', this.scene);
+    oliveMetalMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#445242');
+
+    const hazardMat = new BABYLON.StandardMaterial('hazardMat', this.scene);
+    hazardMat.diffuseTexture = TextureFactory.createHazardTexture(this.scene);
+
+    const glassMat = new BABYLON.StandardMaterial('glassMat', this.scene);
+    glassMat.diffuseColor = new BABYLON.Color3(0.45, 0.72, 0.85);
+    glassMat.alpha = 0.34;
+
+    // 1. TERRAIN, COASTLINE & OCEAN
+    const ground = BABYLON.MeshBuilder.CreateGround('outpostGround', { width: 120, height: 120 }, this.scene);
+    ground.material = asphaltMat;
+    ground.checkCollisions = true;
+    ground.receiveShadows = true;
+    this.missionMeshes.push(ground);
+
+    // Coastal Sand Bank & Ocean to the West (x < -30)
+    const beachMat = new BABYLON.StandardMaterial('beachMat', this.scene);
+    beachMat.diffuseColor = new BABYLON.Color3(0.55, 0.51, 0.42);
+    const beach = BABYLON.MeshBuilder.CreateBox('coastalBeach', { width: 35, height: 0.4, depth: 240 }, this.scene);
+    beach.position.set(-46, -0.25, 0);
+    beach.rotation.z = 0.08;
+    beach.material = beachMat;
+    this.missionMeshes.push(beach);
+
+    this.oceanMat = new BABYLON.StandardMaterial('oceanMat', this.scene);
+    this.oceanMat.diffuseColor = new BABYLON.Color3(0.11, 0.28, 0.36);
+    this.oceanMat.specularColor = new BABYLON.Color3(0.45, 0.55, 0.6);
+    const ocean = BABYLON.MeshBuilder.CreateGround('oceanPlane', { width: 260, height: 320 }, this.scene);
+    ocean.position.set(-165, -0.9, 0);
+    ocean.material = this.oceanMat;
+    this.missionMeshes.push(ocean);
+
+    // Seawall & Perimeter Concrete Barriers
+    this.addStaticBox('seawallWest', { width: 1.2, height: 2.2, depth: 82 }, { x: -30, y: 1.1, z: 5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('wallNorth', { width: 62, height: 3.6, depth: 1.0 }, { x: 0, y: 1.8, z: 45 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('wallEast', { width: 1.0, height: 3.6, depth: 82 }, { x: 30, y: 1.8, z: 5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('wallSouthL', { width: 24, height: 3.6, depth: 1.0 }, { x: -18, y: 1.8, z: -34 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('wallSouthR', { width: 24, height: 3.6, depth: 1.0 }, { x: 18, y: 1.8, z: -34 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('entryGateClosed', { width: 12, height: 3.0, depth: 0.4 }, { x: 0, y: 1.5, z: -34 }, hazardMat, { npcBlock: true });
+
+    const gateSignMat = new BABYLON.StandardMaterial('gateSignMat', this.scene);
+    gateSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'OUTPOST VANGUARD', 'SECTOR 04 // COASTAL RESPONSE');
+    this.addStaticBox('gateSign', { width: 4.8, height: 1.5, depth: 0.15 }, { x: 0, y: 3.8, z: -33.7 }, gateSignMat);
+
+    // 2. EXTERIOR VEHICLE PARKING / MOTOR POOL (West Yard: x = -27..-10, z = -22..12)
+    this.addStaticBox('motorPoolPad', { width: 16, height: 0.08, depth: 34 }, { x: -19, y: 0.04, z: -5 }, floorMat);
+    this.buildTacticalTruck('truck_01', new BABYLON.Vector3(-19.5, 0, -14), 0.12, oliveMetalMat);
+    this.buildTacticalTruck('truck_02', new BABYLON.Vector3(-19.5, 0, -2), -0.06, metalBlueMat);
+
+    // Shipping containers & jersey barriers
+    this.addStaticBox('containerWest', { width: 2.6, height: 2.7, depth: 6.4 }, { x: -24.5, y: 1.35, z: 11 }, metalBlueMat, { npcBlock: true });
+    this.addStaticBox('containerWestTop', { width: 2.6, height: 2.7, depth: 6.4 }, { x: -24.5, y: 4.05, z: 11 }, oliveMetalMat);
+
+    [
+      { x: -6.5, z: -15, r: 0.15 },
+      { x: -6.5, z: -9, r: -0.1 },
+      { x: 4.5, z: -16, r: 0.2 },
+      { x: -3.5, z: 4, r: 0 }
+    ].forEach((b, idx) => {
+      this.addStaticBox('jersey_' + idx, { width: 2.8, height: 0.95, depth: 0.65 }, { x: b.x, y: 0.475, z: b.z }, concreteMat, { rotY: b.r, npcBlock: true });
+    });
+
+    // 3. CENTRAL STAGING AREA (x = -6..8, z = -22..8)
+    this.addStaticBox('stagingPad', { width: 12, height: 0.06, depth: 18 }, { x: 1, y: 0.03, z: -8 }, floorMat);
+    this.addStaticBox('crateA', { width: 1.5, height: 1.1, depth: 1.5 }, { x: 4.2, y: 0.55, z: -11.5 }, oliveMetalMat, { npcBlock: true });
+    this.addStaticBox('crateB', { width: 1.2, height: 0.9, depth: 1.2 }, { x: 5.5, y: 0.45, z: -10.4 }, hazardMat, { npcBlock: true });
+
+    // 4. OPERATIONS ROOM BUILDING (East-South: x = 9..25, z = -12..6)
+    this.addStaticBox('opsFloor', { width: 16, height: 0.24, depth: 18 }, { x: 17, y: 0.12, z: -3 }, floorMat);
+    this.addStaticBox('opsRoof', { width: 16.6, height: 0.35, depth: 18.6 }, { x: 17, y: 4.15, z: -3 }, metalBlueMat);
+
+    // Ops West Wall (with entrance doorway at z = -8..-5 and observation glass at z = -2..4)
+    this.addStaticBox('opsWestWallS', { width: 0.45, height: 4.0, depth: 4.0 }, { x: 9, y: 2.0, z: -10 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsWestDoorHeader', { width: 0.45, height: 1.3, depth: 3.0 }, { x: 9, y: 3.35, z: -6.5 }, concreteMat);
+    this.addStaticBox('opsWestMidPillar', { width: 0.45, height: 4.0, depth: 2.0 }, { x: 9, y: 2.0, z: -4.0 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsWestWindowSill', { width: 0.45, height: 1.1, depth: 7.0 }, { x: 9, y: 0.55, z: 0.5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsWestWindowHdr', { width: 0.45, height: 1.2, depth: 7.0 }, { x: 9, y: 3.4, z: 0.5 }, concreteMat);
+    this.addStaticBox('opsWestWindowGlass', { width: 0.08, height: 1.7, depth: 7.0 }, { x: 9, y: 1.95, z: 0.5 }, glassMat, { collide: false });
+    this.addStaticBox('opsWestCornerN', { width: 0.45, height: 4.0, depth: 2.0 }, { x: 9, y: 2.0, z: 5.0 }, concreteMat, { npcBlock: true });
+
+    // Ops South & East Walls
+    this.addStaticBox('opsSouthWall', { width: 16, height: 4.0, depth: 0.45 }, { x: 17, y: 2.0, z: -12 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsEastWall', { width: 0.45, height: 4.0, depth: 18 }, { x: 25, y: 2.0, z: -3 }, concreteMat, { npcBlock: true });
+
+    // Ops North Wall (connects to Service Corridor at x = 15..18.5)
+    this.addStaticBox('opsNorthWallL', { width: 6.0, height: 4.0, depth: 0.45 }, { x: 12, y: 2.0, z: 6 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsNorthWallR', { width: 6.5, height: 4.0, depth: 0.45 }, { x: 21.75, y: 2.0, z: 6 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('opsNorthDoorHdr', { width: 3.5, height: 1.3, depth: 0.45 }, { x: 16.75, y: 3.35, z: 6 }, concreteMat);
+
+    const opsSignMat = new BABYLON.StandardMaterial('opsSignMat', this.scene);
+    opsSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'OPERATIONS CENTER', 'COMMS & TACTICAL COMMAND', '#48b8d0');
+    this.addStaticBox('opsSign', { width: 3.4, height: 1.1, depth: 0.12 }, { x: 8.7, y: 3.35, z: -6.5 }, opsSignMat, { rotY: Math.PI / 2 });
+
+    // Ops Interior Furniture: Tactical Map Table, Server Racks, Comms Console
+    this.addStaticBox('tacTableBase', { width: 2.8, height: 0.9, depth: 1.8 }, { x: 15.5, y: 0.55, z: -3.5 }, metalBlueMat, { npcBlock: true });
+    const tacMapMat = new BABYLON.StandardMaterial('tacMapMat', this.scene);
+    tacMapMat.diffuseTexture = TextureFactory.createTacticalMapTexture(this.scene);
+    tacMapMat.emissiveColor = new BABYLON.Color3(0.2, 0.35, 0.45);
+    this.addStaticBox('tacTableTop', { width: 2.6, height: 0.08, depth: 1.6 }, { x: 15.5, y: 1.03, z: -3.5 }, tacMapMat);
+
+    for (let i = 0; i < 3; i++) {
+      this.addStaticBox('serverRack_' + i, { width: 1.1, height: 2.4, depth: 1.1 }, { x: 23.4, y: 1.3, z: -8 + i * 2.2 }, metalBlueMat, { npcBlock: true });
+    }
+
+    // Primary Comms Terminal (Objective 2 Target)
+    const commsDesk = this.addStaticBox('commsDesk', { width: 1.2, height: 1.1, depth: 2.4 }, { x: 22.8, y: 0.65, z: 1.8 }, metalBlueMat, { npcBlock: true });
+    const screenMat = new BABYLON.StandardMaterial('commsScreenMat', this.scene);
+    screenMat.diffuseColor = new BABYLON.Color3(0.85, 0.25, 0.2);
+    screenMat.emissiveColor = new BABYLON.Color3(0.65, 0.15, 0.12);
+    this.commsScreen = this.addStaticBox('commsScreen', { width: 0.15, height: 0.65, depth: 1.4 }, { x: 22.3, y: 1.45, z: 1.8 }, screenMat);
+
+    this.interactables.push({
+      id: 'comms_terminal',
+      mesh: commsDesk,
+      position: new BABYLON.Vector3(21.8, 1.2, 1.8),
+      radius: 3.4,
+      label: 'Inspect Comms Array Terminal',
+      isAvailable: () => this.currentMission === 1 && this.missionStage === 1,
+      onInteract: () => this.handleCommsInspect()
+    });
+
+    // 5. SERVICE CORRIDOR (z = 6..22, x = 14.5..22.5) + MAINTENANCE BYPASS DUCT
+    this.addStaticBox('corridorFloor', { width: 8.5, height: 0.24, depth: 16 }, { x: 18.25, y: 0.12, z: 14 }, floorMat);
+    this.addStaticBox('corridorRoof', { width: 9.0, height: 0.35, depth: 16.5 }, { x: 18.25, y: 3.85, z: 14 }, metalBlueMat);
+    this.addStaticBox('corridorEastWall', { width: 0.45, height: 3.7, depth: 16 }, { x: 22.5, y: 1.85, z: 14 }, concreteMat, { npcBlock: true });
+
+    // Corridor West Wall has a Maintenance Bypass Alcove at z = 14..16 (Low clearance crouch tunnel!)
+    this.addStaticBox('corridorWestWallS', { width: 0.45, height: 3.7, depth: 8.0 }, { x: 14.5, y: 1.85, z: 10 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('corridorWestWallN', { width: 0.45, height: 3.7, depth: 6.0 }, { x: 14.5, y: 1.85, z: 19 }, concreteMat, { npcBlock: true });
+
+    // Low-clearance Maintenance Bypass Tunnel (x = 11.5..14.5, z = 14..16)
+    // Ceiling is at y = 1.32 so standing player (height 1.7m) CANNOT pass unless crouching (height 0.92m)!
+    this.addStaticBox('bypassTopBulkhead', { width: 3.2, height: 2.35, depth: 2.1 }, { x: 13.0, y: 2.5, z: 15.0 }, oliveMetalMat, { collide: true });
+    this.addStaticBox('bypassHazardTrim', { width: 3.25, height: 0.16, depth: 2.14 }, { x: 13.0, y: 1.34, z: 15.0 }, hazardMat, { collide: false });
+    this.addStaticBox('bypassSideN', { width: 3.0, height: 1.4, depth: 0.35 }, { x: 13.0, y: 0.7, z: 16.05 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('bypassSideS', { width: 3.0, height: 1.4, depth: 0.35 }, { x: 13.0, y: 0.7, z: 13.95 }, concreteMat, { npcBlock: true });
+
+    const bypassSignMat = new BABYLON.StandardMaterial('bypassSignMat', this.scene);
+    bypassSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'MAINTENANCE DUCT', 'LOW CLEARANCE // CROUCH [CTRL]', '#e69d35');
+    this.addStaticBox('bypassSign', { width: 1.8, height: 0.55, depth: 0.1 }, { x: 13.0, y: 1.85, z: 16.25 }, bypassSignMat);
+
+    // Main Blast Door Choke Point inside Service Corridor at z = 14.8 (Open initially, slams shut during power failure!)
+    this.addStaticBox('blastFrameL', { width: 1.8, height: 3.7, depth: 0.6 }, { x: 15.4, y: 1.85, z: 14.8 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('blastFrameR', { width: 2.4, height: 3.7, depth: 0.6 }, { x: 21.3, y: 1.85, z: 14.8 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('blastFrameTop', { width: 3.8, height: 1.1, depth: 0.6 }, { x: 18.2, y: 3.25, z: 14.8 }, concreteMat);
+
+    this.blastDoor = this.addStaticBox('mainBlastDoor', { width: 3.75, height: 2.7, depth: 0.35 }, { x: 18.2, y: 4.1, z: 14.8 }, hazardMat, { collide: true });
+
+    // Overhead industrial pipes in Service Corridor
+    const pipeMat = new BABYLON.StandardMaterial('pipeMat', this.scene);
+    pipeMat.diffuseColor = new BABYLON.Color3(0.55, 0.58, 0.62);
+    const pipe1 = BABYLON.MeshBuilder.CreateCylinder('corrPipe1', { diameter: 0.28, height: 13.5 }, this.scene);
+    pipe1.rotation.x = Math.PI / 2;
+    pipe1.position.set(21.5, 3.35, 15);
+    pipe1.material = pipeMat;
+    this.missionMeshes.push(pipe1);
+
+    // 6. POWER SUBSTATION & NORTH ALCOVE (z = 22..38, x = 8..26)
+    this.addStaticBox('subFloor', { width: 18, height: 0.24, depth: 16 }, { x: 17, y: 0.12, z: 30 }, floorMat);
+    this.addStaticBox('subRoof', { width: 18.5, height: 0.35, depth: 16.5 }, { x: 17, y: 4.0, z: 30 }, metalBlueMat);
+    this.addStaticBox('subEastWall', { width: 0.45, height: 3.9, depth: 16 }, { x: 26, y: 1.95, z: 30 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('subNorthWall', { width: 18, height: 3.9, depth: 0.45 }, { x: 17, y: 1.95, z: 38 }, concreteMat, { npcBlock: true });
+
+    // Substation West Exit Doorway (leads out to Extraction Helipad at x = 8, z = 26..30)
+    this.addStaticBox('subWestWallS', { width: 0.45, height: 3.9, depth: 4.0 }, { x: 8, y: 1.95, z: 24 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('subWestWallN', { width: 0.45, height: 3.9, depth: 8.0 }, { x: 8, y: 1.95, z: 34 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('subWestHdr', { width: 0.45, height: 1.2, depth: 4.0 }, { x: 8, y: 3.3, z: 28 }, concreteMat);
+
+    // High-voltage Transformer Units & Power Grid Console (Objective 3 Target)
+    this.addStaticBox('transformer1', { width: 2.2, height: 2.3, depth: 2.2 }, { x: 23.5, y: 1.25, z: 25.0 }, oliveMetalMat, { npcBlock: true });
+    this.addStaticBox('transformer2', { width: 2.2, height: 2.3, depth: 2.2 }, { x: 23.5, y: 1.25, z: 28.5 }, oliveMetalMat, { npcBlock: true });
+
+    const powerConsole = this.addStaticBox('powerConsole', { width: 1.2, height: 1.3, depth: 2.2 }, { x: 17.5, y: 0.75, z: 36.2 }, metalBlueMat, { npcBlock: true });
+    const powerLampMat = new BABYLON.StandardMaterial('powerLampMat', this.scene);
+    powerLampMat.emissiveColor = new BABYLON.Color3(0.95, 0.65, 0.15);
+    this.powerLamp = this.addStaticBox('powerLamp', { width: 0.5, height: 0.5, depth: 0.2 }, { x: 17.5, y: 1.65, z: 35.6 }, powerLampMat);
+
+    this.interactables.push({
+      id: 'power_controller',
+      mesh: powerConsole,
+      position: new BABYLON.Vector3(17.5, 1.3, 35.2),
+      radius: 3.4,
+      label: 'Access Substation Grid Controller',
+      isAvailable: () => this.currentMission === 1 && this.missionStage === 2,
+      onInteract: () => this.openPowerPuzzle(false)
+    });
+
+    // 7. EXTRACTION HELIPAD LZ (North-West Yard: x = -15, z = 28)
+    const helipadMat = new BABYLON.StandardMaterial('helipadMat', this.scene);
+    helipadMat.diffuseTexture = TextureFactory.createHelipadTexture(this.scene);
+    this.addStaticBox('helipadDeck', { width: 14, height: 0.25, depth: 14 }, { x: -15, y: 0.125, z: 28 }, helipadMat);
+
+    const lzSignMat = new BABYLON.StandardMaterial('lzSignMat', this.scene);
+    lzSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'EXTRACTION LZ-01', 'EVACUATION HELIPAD // CLEAR', '#4ec978');
+    this.addStaticBox('lzSign', { width: 3.6, height: 1.2, depth: 0.14 }, { x: -15, y: 2.2, z: 36.5 }, lzSignMat);
+
+    // Helipad corner perimeter beacons
+    const beaconMat = new BABYLON.StandardMaterial('beaconMat', this.scene);
+    beaconMat.emissiveColor = new BABYLON.Color3(0.3, 0.95, 0.5);
+    [
+      [-21.5, 21.5],
+      [-8.5, 21.5],
+      [-21.5, 34.5],
+      [-8.5, 34.5]
+    ].forEach(([bx, bz], idx) => {
+      const b = BABYLON.MeshBuilder.CreateCylinder('lzBeacon_' + idx, { diameter: 0.35, height: 0.45 }, this.scene);
+      b.position.set(bx, 0.35, bz);
+      b.material = beaconMat;
+      this.missionMeshes.push(b);
+    });
+
+    // 8. COASTAL VEGETATION & EXTERIOR FLOODLIGHT POLES
+    const trunkMat = new BABYLON.StandardMaterial('trunkMat', this.scene);
+    trunkMat.diffuseColor = new BABYLON.Color3(0.28, 0.22, 0.17);
+    const foliageMat = new BABYLON.StandardMaterial('foliageMat', this.scene);
+    foliageMat.diffuseColor = new BABYLON.Color3(0.2, 0.32, 0.22);
+
+    const treeCoords = [
+      [-27, -26], [-26, 20], [-27, 38], [2, 39], [27, -25], [14, -27]
+    ];
+    treeCoords.forEach(([tx, tz], idx) => {
+      const trunk = BABYLON.MeshBuilder.CreateCylinder('trunk_' + idx, { diameter: 0.36, height: 2.8 }, this.scene);
+      trunk.position.set(tx, 1.4, tz);
+      trunk.material = trunkMat;
+      trunk.checkCollisions = true;
+      this.missionMeshes.push(trunk);
+
+      const crown = BABYLON.MeshBuilder.CreateCylinder('crown_' + idx, { diameterTop: 0.2, diameterBottom: 2.6, height: 3.8, tessellation: 7 }, this.scene);
+      crown.position.set(tx, 4.1, tz);
+      crown.material = foliageMat;
+      this.missionMeshes.push(crown);
+    });
+  }
+
+  buildTacticalTruck(name, pos, rotY, bodyMat) {
+    const root = new BABYLON.TransformNode(name + '_root', this.scene);
+    root.position = pos;
+    root.rotation.y = rotY;
+    this.missionNodes.push(root);
+
+    const wheelMat = new BABYLON.StandardMaterial(name + '_wheelMat', this.scene);
+    wheelMat.diffuseColor = new BABYLON.Color3(0.12, 0.13, 0.15);
+
+    const cab = BABYLON.MeshBuilder.CreateBox(name + '_cab', { width: 2.3, height: 1.9, depth: 2.2 }, this.scene);
+    cab.position.set(0, 1.35, 1.6);
+    cab.parent = root;
+    cab.material = bodyMat;
+    cab.checkCollisions = true;
+
+    const bed = BABYLON.MeshBuilder.CreateBox(name + '_bed', { width: 2.4, height: 1.5, depth: 3.6 }, this.scene);
+    bed.position.set(0, 1.25, -1.4);
+    bed.parent = root;
+    bed.material = bodyMat;
+    bed.checkCollisions = true;
+
+    [
+      [-1.1, 0.55, 1.7], [1.1, 0.55, 1.7],
+      [-1.1, 0.55, -0.8], [1.1, 0.55, -0.8],
+      [-1.1, 0.55, -2.3], [1.1, 0.55, -2.3]
+    ].forEach(([wx, wy, wz], i) => {
+      const wheel = BABYLON.MeshBuilder.CreateCylinder(name + '_w_' + i, { diameter: 1.1, height: 0.38 }, this.scene);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, wy, wz);
+      wheel.parent = root;
+      wheel.material = wheelMat;
+    });
+
+    this.npcObstacles.push({
+      minX: pos.x - 1.5,
+      maxX: pos.x + 1.5,
+      minZ: pos.z - 3.4,
+      maxZ: pos.z + 3.0
+    });
+  }
+
+  buildCharacters() {
+    // Squadmate: Sgt. Marcus Vance
+    this.vance = new TacticalCharacter(this.scene, {
+      name: 'Sgt_Vance',
+      role: 'Squad Leader',
+      position: new BABYLON.Vector3(1.8, 0.12, -10.5),
+      uniformColor: new BABYLON.Color3(0.26, 0.31, 0.25),
+      vestColor: new BABYLON.Color3(0.18, 0.2, 0.18),
+      visorGlow: new BABYLON.Color3(0.1, 0.35, 0.45),
+      armed: true,
+      followDistance: 3.2,
+      moveSpeed: 3.9
+    });
+
+    // Stranded Personnel: Technician Elena Reyes
+    this.reyes = new TacticalCharacter(this.scene, {
+      name: 'Tech_Reyes',
+      role: 'Grid Technician',
+      position: new BABYLON.Vector3(22.2, 0.12, 33.0),
+      uniformColor: new BABYLON.Color3(0.24, 0.34, 0.44),
+      vestColor: new BABYLON.Color3(0.75, 0.48, 0.14),
+      visorGlow: new BABYLON.Color3(0.15, 0.45, 0.65),
+      armed: false,
+      followDistance: 3.8,
+      moveSpeed: 3.7
+    });
+
+    this.interactables.push({
+      id: 'talk_vance',
+      mesh: this.vance.collider,
+      position: new BABYLON.Vector3(1.8, 1.1, -10.5),
+      radius: 3.6,
+      label: 'Speak with Sgt. Vance',
+      isAvailable: () => this.currentMission === 1 && this.missionStage === 0,
+      onInteract: () => this.handleVanceBriefing()
+    });
+
+    this.interactables.push({
+      id: 'rescue_reyes',
+      mesh: this.reyes.collider,
+      position: new BABYLON.Vector3(22.2, 1.1, 33.0),
+      radius: 3.8,
+      label: 'Escort Tech. Reyes to Safety',
+      isAvailable: () => this.currentMission === 1 && this.missionStage === 3,
+      onInteract: () => this.handleReyesRescue()
+    });
+  }
+
+  setupMission1Lights() {
+    // Interior Facility Point Lights (Cut off during scripted power failure)
+    const interiorCoords = [
+      new BABYLON.Vector3(17, 3.4, -3),
+      new BABYLON.Vector3(18.5, 3.2, 15),
+      new BABYLON.Vector3(17, 3.4, 30)
+    ];
+    interiorCoords.forEach((p, idx) => {
+      const l = new BABYLON.PointLight('intLight_' + idx, p, this.scene);
+      l.diffuse = new BABYLON.Color3(0.95, 0.97, 1.0);
+      l.intensity = 0.75;
+      l.range = 18;
+      this.interiorLights.push(l);
+    });
+
+    // Emergency Red Strobes (Activated during power failure)
+    const emergCoords = [
+      new BABYLON.Vector3(15.5, 3.3, -4),
+      new BABYLON.Vector3(16.7, 3.2, 13.5),
+      new BABYLON.Vector3(12.5, 2.2, 15.0),
+      new BABYLON.Vector3(18.0, 3.3, 27.0)
+    ];
+    emergCoords.forEach((p, idx) => {
+      const l = new BABYLON.PointLight('emergLight_' + idx, p, this.scene);
+      l.diffuse = new BABYLON.Color3(1.0, 0.14, 0.12);
+      l.intensity = 0;
+      l.range = 16;
+      this.emergencyLights.push(l);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // MISSION 02 ENVIRONMENT: NAVAL RADAR STATION 07 (PIER, CONTAINER YARD, RADAR BUNKER)
+  // --------------------------------------------------------------------------
+  buildMission2Environment() {
+    const asphaltMat = new BABYLON.StandardMaterial('m2_asphaltMat', this.scene);
+    const asphaltTex = TextureFactory.createAsphaltTexture(this.scene);
+    asphaltTex.uScale = 11;
+    asphaltTex.vScale = 11;
+    asphaltMat.diffuseTexture = asphaltTex;
+    asphaltMat.specularColor = new BABYLON.Color3(0.14, 0.16, 0.18);
+
+    const concreteMat = new BABYLON.StandardMaterial('m2_concreteMat', this.scene);
+    const concreteTex = TextureFactory.createConcreteTexture(this.scene, '#5d656d', true);
+    concreteTex.uScale = 3;
+    concreteTex.vScale = 2;
+    concreteMat.diffuseTexture = concreteTex;
+
+    const floorMat = new BABYLON.StandardMaterial('m2_floorMat', this.scene);
+    const floorTex = TextureFactory.createConcreteTexture(this.scene, '#434a52', false);
+    floorTex.uScale = 5;
+    floorTex.vScale = 5;
+    floorMat.diffuseTexture = floorTex;
+
+    const metalBlueMat = new BABYLON.StandardMaterial('m2_metalBlueMat', this.scene);
+    metalBlueMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#2f4556');
+
+    const metalRustMat = new BABYLON.StandardMaterial('m2_metalRustMat', this.scene);
+    metalRustMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#5c3b2e');
+
+    const oliveMetalMat = new BABYLON.StandardMaterial('m2_oliveMat', this.scene);
+    oliveMetalMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#3d4c3e');
+
+    const hazardMat = new BABYLON.StandardMaterial('m2_hazardMat', this.scene);
+    hazardMat.diffuseTexture = TextureFactory.createHazardTexture(this.scene);
+
+    const glassMat = new BABYLON.StandardMaterial('m2_glassMat', this.scene);
+    glassMat.diffuseColor = new BABYLON.Color3(0.4, 0.72, 0.85);
+    glassMat.alpha = 0.34;
+
+    // 1. MAIN COMPOUND DECK & SOUTH NAVAL PIER
+    const mainDeck = BABYLON.MeshBuilder.CreateGround('m2_mainDeck', { width: 68, height: 74 }, this.scene);
+    mainDeck.position.set(0, 0, 10);
+    mainDeck.material = asphaltMat;
+    mainDeck.checkCollisions = true;
+    mainDeck.receiveShadows = true;
+    this.missionMeshes.push(mainDeck);
+
+    // South Naval Pier Extending into Ocean (z = -38..-27)
+    this.addStaticBox('m2_pierDeck', { width: 14, height: 0.4, depth: 14 }, { x: 0, y: 0.0, z: -32 }, concreteMat);
+    this.addStaticBox('m2_pierRailW', { width: 0.4, height: 1.0, depth: 14 }, { x: -6.8, y: 0.5, z: -32 }, hazardMat, { npcBlock: true });
+    this.addStaticBox('m2_pierRailE', { width: 0.4, height: 1.0, depth: 14 }, { x: 6.8, y: 0.5, z: -32 }, hazardMat, { npcBlock: true });
+
+    // Moored Tactical Insertion Boat at Pier End
+    const boatHull = this.addStaticBox('m2_zodiacHull', { width: 3.4, height: 0.9, depth: 6.8 }, { x: -9.8, y: -0.35, z: -33 }, oliveMetalMat, { collide: false });
+    const boatCabin = this.addStaticBox('m2_zodiacCabin', { width: 2.1, height: 1.1, depth: 2.2 }, { x: -9.8, y: 0.55, z: -32.5 }, metalBlueMat, { collide: false });
+    this.animatedProps.push({ mesh: boatHull, type: 'bob', baseY: -0.35, speed: 1.8, amp: 0.08 });
+    this.animatedProps.push({ mesh: boatCabin, type: 'bob', baseY: 0.55, speed: 1.8, amp: 0.08 });
+
+    // Surrounding Ocean Water
+    this.oceanMat = new BABYLON.StandardMaterial('m2_oceanMat', this.scene);
+    this.oceanMat.diffuseColor = new BABYLON.Color3(0.07, 0.20, 0.29);
+    this.oceanMat.specularColor = new BABYLON.Color3(0.55, 0.62, 0.68);
+    const ocean = BABYLON.MeshBuilder.CreateGround('m2_oceanPlane', { width: 340, height: 340 }, this.scene);
+    ocean.position.set(0, -0.95, 0);
+    ocean.material = this.oceanMat;
+    this.missionMeshes.push(ocean);
+
+    // Compound Perimeter Walls
+    this.addStaticBox('m2_wallSouthW', { width: 27, height: 3.2, depth: 1.0 }, { x: -20.5, y: 1.6, z: -26.5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_wallSouthE', { width: 27, height: 3.2, depth: 1.0 }, { x: 20.5, y: 1.6, z: -26.5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_wallWest', { width: 1.0, height: 3.4, depth: 74 }, { x: -33.5, y: 1.7, z: 10 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_wallEast', { width: 1.0, height: 3.4, depth: 74 }, { x: 33.5, y: 1.7, z: 10 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_wallNorth', { width: 68, height: 3.4, depth: 1.0 }, { x: 0, y: 1.7, z: 46.5 }, concreteMat, { npcBlock: true });
+
+    const pierSignMat = new BABYLON.StandardMaterial('m2_pierSignMat', this.scene);
+    pierSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'RADAR STATION 07', 'SECTOR 07 // NAVAL PIER & TRACKING', '#48b8d0');
+    this.addStaticBox('m2_pierSign', { width: 5.0, height: 1.5, depth: 0.15 }, { x: 0, y: 3.8, z: -26.3 }, pierSignMat);
+    this.addStaticBox('m2_pierArch', { width: 14, height: 0.9, depth: 1.1 }, { x: 0, y: 3.8, z: -26.5 }, metalBlueMat);
+
+    // 2. CENTRAL SHIPPING CONTAINER YARD & FUEL DEPOT (z = -20..8)
+    this.addStaticBox('m2_cont1', { width: 2.6, height: 2.7, depth: 6.4 }, { x: -11, y: 1.35, z: -15 }, metalBlueMat, { npcBlock: true });
+    this.addStaticBox('m2_cont2', { width: 2.6, height: 2.7, depth: 6.4 }, { x: -11, y: 4.05, z: -15 }, metalRustMat);
+    this.addStaticBox('m2_cont3', { width: 6.4, height: 2.7, depth: 2.6 }, { x: -21, y: 1.35, z: -6 }, oliveMetalMat, { npcBlock: true });
+    this.addStaticBox('m2_cont4', { width: 2.6, height: 2.7, depth: 6.4 }, { x: 14, y: 1.35, z: -16 }, metalRustMat, { npcBlock: true });
+    this.addStaticBox('m2_cont5', { width: 2.6, height: 2.7, depth: 6.4 }, { x: 22, y: 1.35, z: -12 }, metalBlueMat, { npcBlock: true });
+
+    // Fuel Tanks in West Depot
+    for (let i = 0; i < 2; i++) {
+      const tank = BABYLON.MeshBuilder.CreateCylinder('m2_fuelTank_' + i, { diameter: 2.4, height: 5.2 }, this.scene);
+      tank.rotation.z = Math.PI / 2;
+      tank.position.set(-24, 1.35, 3 + i * 3.8);
+      tank.material = concreteMat;
+      tank.checkCollisions = true;
+      this.missionMeshes.push(tank);
+      this.npcObstacles.push({ minX: -26.8, maxX: -21.2, minZ: 1.6 + i * 3.8, maxZ: 4.4 + i * 3.8 });
+    }
+
+    // Cover Barricades
+    [
+      { x: -3.5, z: -18, r: 0.1 },
+      { x: 4.5, z: -12, r: -0.15 },
+      { x: -3.0, z: -2, r: 0.05 },
+      { x: 6.0, z: 2, r: 1.57 }
+    ].forEach((b, idx) => {
+      this.addStaticBox('m2_bar_' + idx, { width: 2.8, height: 0.95, depth: 0.65 }, { x: b.x, y: 0.475, z: b.z }, concreteMat, { rotY: b.r, npcBlock: true });
+    });
+
+    // 3. THREE COASTAL SIGNAL JAMMERS (Interactive Objectives in Stage 1)
+    const jammerConfigs = [
+      { id: 'jammer_alpha', name: 'Signal Jammer Alpha (West Depot)', pos: new BABYLON.Vector3(-25.5, 0.12, -14.5) },
+      { id: 'jammer_beta', name: 'Signal Jammer Beta (East Container Bay)', pos: new BABYLON.Vector3(18.0, 0.12, -13.5) },
+      { id: 'jammer_gamma', name: 'Signal Jammer Gamma (Bunker Annex)', pos: new BABYLON.Vector3(26.5, 0.12, 3.0) }
+    ];
+
+    jammerConfigs.forEach((cfg, idx) => {
+      this.buildSignalJammer(idx, cfg);
+    });
+
+    // 4. RADAR CONTROL BUNKER (East-North: x = 10..28, z = 6..26)
+    this.addStaticBox('m2_bunkerFloor', { width: 18, height: 0.24, depth: 20 }, { x: 19, y: 0.12, z: 16 }, floorMat);
+    this.addStaticBox('m2_bunkerRoof', { width: 18.6, height: 0.38, depth: 20.6 }, { x: 19, y: 4.2, z: 16 }, metalBlueMat);
+
+    // Bunker South Wall (Entrance Doorway at x = 15..19, z = 6)
+    this.addStaticBox('m2_bunkerSouthW', { width: 5.0, height: 4.0, depth: 0.5 }, { x: 12.5, y: 2.0, z: 6 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_bunkerSouthE', { width: 9.0, height: 4.0, depth: 0.5 }, { x: 23.5, y: 2.0, z: 6 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_bunkerSouthHdr', { width: 4.0, height: 1.3, depth: 0.5 }, { x: 17.0, y: 3.35, z: 6 }, concreteMat);
+
+    // Bunker East & North Walls
+    this.addStaticBox('m2_bunkerEast', { width: 0.5, height: 4.0, depth: 20 }, { x: 28, y: 2.0, z: 16 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_bunkerNorth', { width: 18, height: 4.0, depth: 0.5 }, { x: 19, y: 2.0, z: 26 }, concreteMat, { npcBlock: true });
+
+    // Bunker West Wall (Observation Glass + Exit Blast Door at z = 19..23)
+    this.addStaticBox('m2_bunkerWestS', { width: 0.5, height: 4.0, depth: 13.0 }, { x: 10, y: 2.0, z: 12.5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_bunkerWestN', { width: 0.5, height: 4.0, depth: 3.0 }, { x: 10, y: 2.0, z: 24.5 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_bunkerWestHdr', { width: 0.5, height: 1.3, depth: 4.0 }, { x: 10, y: 3.35, z: 21.0 }, concreteMat);
+    this.addStaticBox('m2_bunkerGlass', { width: 0.1, height: 1.5, depth: 5.0 }, { x: 10, y: 2.1, z: 12.5 }, glassMat, { collide: false });
+
+    // Bunker Exit Blast Shutter (Open initially at y = 4.1, slams shut to y = 1.45 during Stage 3 lockdown)
+    this.m2ExitShutter = this.addStaticBox('m2_exitShutter', { width: 0.35, height: 2.7, depth: 3.95 }, { x: 10, y: 4.1, z: 21.0 }, hazardMat, { collide: true });
+
+    const bunkerSignMat = new BABYLON.StandardMaterial('m2_bunkerSignMat', this.scene);
+    bunkerSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'RADAR CONTROL BUNKER', 'SIGNAL DECRYPTION & DISH ARRAY', '#e69d35');
+    this.addStaticBox('m2_bunkerSign', { width: 3.8, height: 1.1, depth: 0.12 }, { x: 17.0, y: 3.35, z: 5.65 }, bunkerSignMat);
+
+    // Rotating Rooftop Radar Dish
+    const radarPedestal = BABYLON.MeshBuilder.CreateCylinder('m2_radarPed', { diameter: 1.6, height: 1.5 }, this.scene);
+    radarPedestal.position.set(19, 5.1, 16);
+    radarPedestal.material = metalBlueMat;
+    this.missionMeshes.push(radarPedestal);
+
+    const radarDish = BABYLON.MeshBuilder.CreateBox('m2_radarDish', { width: 6.2, height: 1.5, depth: 0.35 }, this.scene);
+    radarDish.position.set(19, 6.2, 16);
+    radarDish.material = concreteMat;
+    this.missionMeshes.push(radarDish);
+    this.animatedProps.push({ mesh: radarDish, type: 'spinY', speed: 0.85 });
+
+    // Bunker Interior Consoles & Main Decryption Terminal
+    this.addStaticBox('m2_holoBase', { width: 3.2, height: 0.9, depth: 2.2 }, { x: 18, y: 0.55, z: 13 }, metalBlueMat, { npcBlock: true });
+    const tacMapMat = new BABYLON.StandardMaterial('m2_tacMapMat', this.scene);
+    tacMapMat.diffuseTexture = TextureFactory.createTacticalMapTexture(this.scene);
+    tacMapMat.emissiveColor = new BABYLON.Color3(0.18, 0.38, 0.48);
+    this.addStaticBox('m2_holoTop', { width: 2.9, height: 0.08, depth: 1.9 }, { x: 18, y: 1.03, z: 13 }, tacMapMat);
+
+    const decryptConsole = this.addStaticBox('m2_decryptConsole', { width: 1.3, height: 1.2, depth: 2.4 }, { x: 25.5, y: 0.7, z: 17.5 }, metalBlueMat, { npcBlock: true });
+    const decryptScreenMat = new BABYLON.StandardMaterial('m2_decryptScreenMat', this.scene);
+    decryptScreenMat.diffuseColor = new BABYLON.Color3(0.2, 0.75, 0.9);
+    decryptScreenMat.emissiveColor = new BABYLON.Color3(0.15, 0.55, 0.75);
+    this.m2DecryptScreen = this.addStaticBox('m2_decryptScreen', { width: 0.16, height: 0.7, depth: 1.5 }, { x: 24.8, y: 1.5, z: 17.5 }, decryptScreenMat);
+
+    this.interactables.push({
+      id: 'm2_decrypt_terminal',
+      mesh: decryptConsole,
+      position: new BABYLON.Vector3(24.3, 1.3, 17.5),
+      radius: 3.4,
+      label: 'Decrypt Rogue Carrier Signal',
+      isAvailable: () => this.currentMission === 2 && this.missionStage === 2,
+      onInteract: () => this.openDecryptionPuzzle()
+    });
+
+    // 5. WEST SECURITY BREACH CORRIDOR & LASER LOCKDOWN ZONE (x = -4..10, z = 14..26)
+    this.addStaticBox('m2_breachWallN', { width: 14, height: 3.6, depth: 0.5 }, { x: 3, y: 1.8, z: 26 }, concreteMat, { npcBlock: true });
+    this.addStaticBox('m2_breachWallS', { width: 10.5, height: 3.6, depth: 0.5 }, { x: 4.75, y: 1.8, z: 15 }, concreteMat, { npcBlock: true });
+
+    // Crawlway Bypass Tunnel on Bunker West Wall (x = 9.2..10.8, z = 16.5..18.5, clearance y = 1.32)
+    this.addStaticBox('m2_crawlBulkhead', { width: 1.6, height: 2.45, depth: 2.0 }, { x: 10.0, y: 2.55, z: 17.5 }, metalRustMat, { collide: true });
+    this.addStaticBox('m2_crawlTrim', { width: 1.66, height: 0.16, depth: 2.04 }, { x: 10.0, y: 1.34, z: 17.5 }, hazardMat, { collide: false });
+
+    const bypassSignMat = new BABYLON.StandardMaterial('m2_bypassSignMat', this.scene);
+    bypassSignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'VENTILATION BYPASS', 'CROUCH [CTRL] TO CLEAR', '#e69d35');
+    this.addStaticBox('m2_bypassSign', { width: 0.1, height: 0.5, depth: 1.6 }, { x: 10.85, y: 1.8, z: 17.5 }, bypassSignMat);
+
+    // Security Laser Grid Emitters & Beams (Activated during Stage 3)
+    const laserMat = new BABYLON.StandardMaterial('m2_laserMat', this.scene);
+    laserMat.disableLighting = true;
+    laserMat.emissiveColor = new BABYLON.Color3(1.0, 0.12, 0.12);
+    laserMat.alpha = 0.82;
+
+    // Upper Laser Beam at y = 1.38 (Player MUST crouch under it!)
+    const upperBeam = BABYLON.MeshBuilder.CreateCylinder('m2_laserUpper', { diameter: 0.08, height: 10.5 }, this.scene);
+    upperBeam.rotation.x = Math.PI / 2;
+    upperBeam.position.set(4.5, 1.38, 20.5);
+    upperBeam.material = laserMat;
+    upperBeam.isVisible = false;
+    this.missionMeshes.push(upperBeam);
+    this.laserBeams.push({ mesh: upperBeam, x: 4.5, minZ: 15.2, maxZ: 25.8, minY: 1.30, maxY: 1.46 });
+
+    // Manual Gate Override Switch inside Security Corridor (x = 0.5, z = 24.5)
+    const overridePedestal = this.addStaticBox('m2_overrideBox', { width: 0.8, height: 1.3, depth: 0.8 }, { x: 0.5, y: 0.65, z: 24.8 }, metalBlueMat, { npcBlock: true });
+    const overrideLampMat = new BABYLON.StandardMaterial('m2_overrideLampMat', this.scene);
+    overrideLampMat.emissiveColor = new BABYLON.Color3(0.95, 0.25, 0.15);
+    this.m2OverrideLamp = this.addStaticBox('m2_overrideLamp', { width: 0.45, height: 0.45, depth: 0.2 }, { x: 0.5, y: 1.45, z: 24.4 }, overrideLampMat);
+
+    this.interactables.push({
+      id: 'm2_gate_override',
+      mesh: overridePedestal,
+      position: new BABYLON.Vector3(0.5, 1.2, 24.2),
+      radius: 3.4,
+      label: 'Activate Manual Gate & Laser Override',
+      isAvailable: () => this.currentMission === 2 && this.missionStage === 3,
+      onInteract: () => this.handleMission2Override()
+    });
+
+    // 6. NORTH-WEST CLIFFSIDE EXTRACTION HELIPAD LZ-02 (x = -16, z = 34)
+    const helipadMat = new BABYLON.StandardMaterial('m2_helipadMat', this.scene);
+    helipadMat.diffuseTexture = TextureFactory.createHelipadTexture(this.scene);
+    this.addStaticBox('m2_helipadDeck', { width: 14, height: 0.25, depth: 14 }, { x: -16, y: 0.125, z: 34 }, helipadMat);
+
+    const lz2SignMat = new BABYLON.StandardMaterial('m2_lz2SignMat', this.scene);
+    lz2SignMat.diffuseTexture = TextureFactory.createSignTexture(this.scene, 'EXTRACTION LZ-02', 'CLIFFSIDE EVACUATION DECK', '#4ec978');
+    this.addStaticBox('m2_lz2Sign', { width: 3.8, height: 1.2, depth: 0.14 }, { x: -16, y: 2.2, z: 42.5 }, lz2SignMat);
+
+    const beaconMat = new BABYLON.StandardMaterial('m2_beaconMat', this.scene);
+    beaconMat.emissiveColor = new BABYLON.Color3(0.25, 0.95, 0.52);
+    [
+      [-22.5, 27.5],
+      [-9.5, 27.5],
+      [-22.5, 40.5],
+      [-9.5, 40.5]
+    ].forEach(([bx, bz], idx) => {
+      const b = BABYLON.MeshBuilder.CreateCylinder('m2_lzBeacon_' + idx, { diameter: 0.35, height: 0.45 }, this.scene);
+      b.position.set(bx, 0.35, bz);
+      b.material = beaconMat;
+      this.missionMeshes.push(b);
+    });
+  }
+
+  buildSignalJammer(index, cfg) {
+    const baseMat = new BABYLON.StandardMaterial('jamBaseMat_' + index, this.scene);
+    baseMat.diffuseTexture = TextureFactory.createMetalPanelTexture(this.scene, '#353e47');
+
+    const beaconMat = new BABYLON.StandardMaterial('jamBeaconMat_' + index, this.scene);
+    beaconMat.diffuseColor = new BABYLON.Color3(0.95, 0.2, 0.18);
+    beaconMat.emissiveColor = new BABYLON.Color3(0.9, 0.15, 0.12);
+
+    const base = this.addStaticBox('jammerBase_' + index, { width: 1.3, height: 1.3, depth: 1.3 }, { x: cfg.pos.x, y: 0.75, z: cfg.pos.z }, baseMat, { npcBlock: true });
+    base.metadata = { jammerIndex: index };
+
+    const mast = BABYLON.MeshBuilder.CreateCylinder('jammerMast_' + index, { diameter: 0.18, height: 1.6 }, this.scene);
+    mast.position.set(cfg.pos.x, 2.1, cfg.pos.z);
+    mast.material = baseMat;
+    mast.metadata = { jammerIndex: index };
+    this.missionMeshes.push(mast);
+
+    const dish = BABYLON.MeshBuilder.CreateBox('jammerDish_' + index, { width: 1.4, height: 0.45, depth: 0.16 }, this.scene);
+    dish.position.set(cfg.pos.x, 2.85, cfg.pos.z);
+    dish.material = beaconMat;
+    dish.metadata = { jammerIndex: index };
+    this.missionMeshes.push(dish);
+
+    const animEntry = { mesh: dish, type: 'spinY', speed: 2.8 };
+    this.animatedProps.push(animEntry);
+    this.jammerVisuals.push({ beaconMat, animEntry });
+
+    this.interactables.push({
+      id: cfg.id,
+      mesh: base,
+      position: new BABYLON.Vector3(cfg.pos.x, 1.3, cfg.pos.z),
+      radius: 3.5,
+      label: `Neutralize ${cfg.name}`,
+      isAvailable: () => this.currentMission === 2 && this.missionStage === 1 && !this.jammersDisabled[index],
+      onInteract: () => this.handleJammerDisable(index)
+    });
+  }
+
+  buildMission2Characters() {
+    // Sgt. Vance at Pier Insertion
+    this.vance = new TacticalCharacter(this.scene, {
+      name: 'Sgt_Vance_M2',
+      role: 'Squad Leader',
+      position: new BABYLON.Vector3(-1.8, 0.12, -23.0),
+      uniformColor: new BABYLON.Color3(0.26, 0.31, 0.25),
+      vestColor: new BABYLON.Color3(0.18, 0.2, 0.18),
+      visorGlow: new BABYLON.Color3(0.1, 0.35, 0.45),
+      armed: true,
+      followDistance: 3.1,
+      moveSpeed: 3.9
+    });
+
+    // Tech. Reyes at Pier Insertion
+    this.reyes = new TacticalCharacter(this.scene, {
+      name: 'Tech_Reyes_M2',
+      role: 'Comms Specialist',
+      position: new BABYLON.Vector3(2.0, 0.12, -23.2),
+      uniformColor: new BABYLON.Color3(0.24, 0.34, 0.44),
+      vestColor: new BABYLON.Color3(0.75, 0.48, 0.14),
+      visorGlow: new BABYLON.Color3(0.15, 0.45, 0.65),
+      armed: false,
+      followDistance: 3.8,
+      moveSpeed: 3.7
+    });
+
+    this.interactables.push({
+      id: 'm2_talk_vance',
+      mesh: this.vance.collider,
+      position: new BABYLON.Vector3(-1.8, 1.1, -23.0),
+      radius: 3.8,
+      label: 'Receive Pier Insertion Briefing',
+      isAvailable: () => this.currentMission === 2 && this.missionStage === 0,
+      onInteract: () => this.handleMission2Briefing()
+    });
+  }
+
+  setupMission2Lights() {
+    const interiorCoords = [
+      new BABYLON.Vector3(19, 3.4, 14),
+      new BABYLON.Vector3(19, 3.4, 22),
+      new BABYLON.Vector3(0, 3.6, -28)
+    ];
+    interiorCoords.forEach((p, idx) => {
+      const l = new BABYLON.PointLight('m2_intLight_' + idx, p, this.scene);
+      l.diffuse = new BABYLON.Color3(0.88, 0.94, 1.0);
+      l.intensity = 0.85;
+      l.range = 22;
+      this.interiorLights.push(l);
+    });
+
+    const emergCoords = [
+      new BABYLON.Vector3(18, 3.3, 15),
+      new BABYLON.Vector3(11.5, 2.2, 17.5),
+      new BABYLON.Vector3(4.5, 2.8, 20.5),
+      new BABYLON.Vector3(0.5, 2.8, 24.5)
+    ];
+    emergCoords.forEach((p, idx) => {
+      const l = new BABYLON.PointLight('m2_emergLight_' + idx, p, this.scene);
+      l.diffuse = new BABYLON.Color3(1.0, 0.12, 0.12);
+      l.intensity = 0;
+      l.range = 18;
+      this.emergencyLights.push(l);
+    });
+  }
+
+  applyGraphicsQuality(tier) {
+    if (this.shadowGenerator) {
+      this.shadowGenerator.dispose();
+      this.shadowGenerator = null;
+    }
+
+    if (tier === 'low') {
+      this.engine.setHardwareScalingLevel(1.4);
+      this.scene.fogDensity = 0.008;
+    } else if (tier === 'medium') {
+      this.engine.setHardwareScalingLevel(1.0);
+      this.scene.fogDensity = 0.0065;
+      this.shadowGenerator = new BABYLON.ShadowGenerator(1024, this.sunLight);
+      this.shadowGenerator.useBlurExponentialShadowMap = true;
+    } else {
+      this.engine.setHardwareScalingLevel(1.0);
+      this.scene.fogDensity = 0.0055;
+      this.shadowGenerator = new BABYLON.ShadowGenerator(2048, this.sunLight);
+      this.shadowGenerator.usePercentageCloserFiltering = true;
+    }
+
+    if (this.shadowGenerator) {
+      const casters = this.currentMission === 2
+        ? ['m2_bunkerRoof', 'm2_cont1', 'm2_cont2', 'm2_cont4', 'm2_radarDish']
+        : ['opsRoof', 'corridorRoof', 'subRoof', 'crateA', 'crateB', 'truck_01_cab', 'truck_02_cab'];
+      casters.forEach((id) => {
+        const m = this.scene.getMeshByName(id);
+        if (m) this.shadowGenerator.addShadowCaster(m);
+      });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // MISSION PROGRESSION, SCRIPTED EVENTS & INTERACTIONS
+  // --------------------------------------------------------------------------
+  startMission(fromCheckpoint = false, explicitMissionId = null) {
+    this.sound.init(this.saveManager.data.settings.volume);
+    this.sound.stopEmergencyTheme();
+
+    document.getElementById('mainMenu').classList.add('hidden');
+    document.getElementById('pauseMenu').classList.add('hidden');
+    document.getElementById('completeScreen').classList.add('hidden');
+    document.getElementById('puzzleOverlay').classList.add('hidden');
+    document.getElementById('briefingOverlay').classList.add('hidden');
+    document.getElementById('hud').style.display = 'block';
+
+    let targetMission = explicitMissionId || this.saveManager.data.settings.selectedMission || 1;
+    if (fromCheckpoint && this.saveManager.data.checkpoint && this.saveManager.data.checkpoint.missionId) {
+      targetMission = this.saveManager.data.checkpoint.missionId;
+    }
+
+    this.saveManager.updateSettings({ selectedMission: targetMission });
+    this.loadMissionEnvironment(targetMission);
+
+    this.isPlaying = true;
+    this.isPaused = false;
+    this.isPuzzleOpen = false;
+    this.isBriefingOpen = false;
+    this.isFiring = false;
+    this.isADS = false;
+    this.isReloading = false;
+    this.enemiesKilled = 0;
+    this.jammerHealth = [100, 100, 100];
+    this.weapons.rifle.mag = this.weapons.rifle.magSize;
+    this.weapons.rifle.reserve = this.weapons.rifle.maxReserve;
+    this.weapons.pistol.mag = this.weapons.pistol.magSize;
+    this.weapons.pistol.reserve = this.weapons.pistol.maxReserve;
+    this.switchWeapon('rifle');
+    this.updateAmmoHUD();
+
+    if (fromCheckpoint && this.saveManager.data.checkpoint) {
+      const cp = this.saveManager.data.checkpoint;
+      this.missionStage = cp.stage;
+      this.missionElapsed = cp.elapsed || 0;
+      this.playerHealth = cp.health || 100;
+      this.jammersDisabled = cp.jammersDisabled ? [...cp.jammersDisabled] : [false, false, false];
+      this.jammersDisabled.forEach((disabled, idx) => {
+        if (disabled && this.jammerVisuals[idx]) {
+          this.jammerVisuals[idx].beaconMat.diffuseColor = new BABYLON.Color3(0.2, 0.85, 0.45);
+          this.jammerVisuals[idx].beaconMat.emissiveColor = new BABYLON.Color3(0.15, 0.75, 0.35);
+          this.jammerVisuals[idx].animEntry.speed = 0;
+        }
+      });
+
+      this.isCrouching = false;
+      this.currentEllipsoidY = this.standingEllipsoidY;
+      this.currentEyeOffset = this.standingEyeOffset;
+      this.playerCollider.ellipsoid.y = this.standingEllipsoidY;
+      this.playerCollider.position.set(cp.playerPos.x, cp.playerPos.y, cp.playerPos.z);
+      this.camera.position.set(cp.playerPos.x, cp.playerPos.y + this.standingEyeOffset, cp.playerPos.z);
+      this.camera.rotation.set(0, cp.playerYaw || 0, 0);
+      this.vance.root.position.set(cp.vancePos.x, 0.12, cp.vancePos.z);
+      this.reyes.root.position.set(cp.reyesPos.x, 0.12, cp.reyesPos.z);
+      this.setPowerFailureVisuals(cp.powerFailed);
+    } else {
+      this.missionStage = 0;
+      this.missionElapsed = 0;
+      this.playerHealth = 100;
+      this.jammersDisabled = [false, false, false];
+      this.isCrouching = false;
+      this.currentEllipsoidY = this.standingEllipsoidY;
+      this.currentEyeOffset = this.standingEyeOffset;
+      this.playerCollider.ellipsoid.y = this.standingEllipsoidY;
+
+      if (targetMission === 2) {
+        this.playerCollider.position.set(0, 0.14 + this.standingEllipsoidY, -34);
+        this.camera.position.set(0, 0.14 + this.standingEllipsoidY + this.standingEyeOffset, -34);
+        this.camera.rotation.set(0, 0, 0);
+        this.vance.root.position.set(-1.8, 0.12, -23.0);
+        this.vance.followTarget = null;
+        this.reyes.root.position.set(2.0, 0.12, -23.2);
+        this.reyes.followTarget = null;
+        this.setPowerFailureVisuals(false);
+
+        this.showSubtitle(
+          'COMMAND (RADIO)',
+          'Vanguard One, insertion boat secured at Radar Station 07. Coordinate with Sgt. Vance and Tech. Reyes on the pier.',
+          true,
+          6200
+        );
+      } else {
+        this.playerCollider.position.set(0, 0.14 + this.standingEllipsoidY, -24);
+        this.camera.position.set(0, 0.14 + this.standingEllipsoidY + this.standingEyeOffset, -24);
+        this.camera.rotation.set(0, 0, 0);
+        this.vance.root.position.set(1.8, 0.12, -10.5);
+        this.vance.followTarget = null;
+        this.reyes.root.position.set(22.2, 0.12, 33.0);
+        this.reyes.followTarget = null;
+        this.setPowerFailureVisuals(false);
+
+        this.showSubtitle(
+          'COMMAND (RADIO)',
+          'Vanguard One, you are boots on ground at Sector 04. Link up with Sgt. Vance and assess the blackout.',
+          true,
+          6000
+        );
+      }
+    }
+
+    this.advanceStage(this.missionStage, false);
+    this.requestPointerLock();
+  }
+
+  // --- MISSION 01 HANDLERS ---
+  handleVanceBriefing() {
+    this.sound.playRadioComms(false);
+    this.spawnEnemySquad('m1_yard_breach', [
+      { x: -11.5, z: -8.0, yaw: 1.4 },
+      { x: -8.5, z: -16.5, yaw: 1.1 },
+      { x: 11.5, z: -7.5, yaw: -1.5 }
+    ]);
+    this.showSubtitle(
+      'SGT. VANCE',
+      'Contact! Hostile raiders breaching the West Motor Pool and Operations entrance! Weapons free—clear a path to the Operations Room terminal!',
+      false,
+      6800
+    );
+    this.advanceStage(1, true);
+  }
+
+  handleCommsInspect() {
+    this.sound.playInteract('terminal');
+    this.commsScreen.material.emissiveColor = new BABYLON.Color3(0.95, 0.55, 0.12);
+    this.spawnEnemySquad('m1_corridor_push', [
+      { x: 17.5, z: 10.5, yaw: Math.PI },
+      { x: 19.5, z: 18.5, yaw: Math.PI },
+      { x: 14.5, z: 26.5, yaw: Math.PI }
+    ]);
+    this.showSubtitle(
+      'SGT. VANCE',
+      'Telemetry shows a phase desync at the North Substation—and hostile troopers are holding the Service Corridor! Push north and reset Bus-04.',
+      false,
+      6200
+    );
+    this.advanceStage(2, true);
+  }
+
+  triggerPowerFailureEvent() {
+    if (this.powerFailed) return;
+    this.setPowerFailureVisuals(true);
+    this.sound.triggerPowerFailureAudio();
+    this.spawnEnemySquad('m1_escape_ambush', [
+      { x: 20.5, z: 24.5, yaw: 0 },
+      { x: 2.5, z: 25.5, yaw: 1.5 },
+      { x: -6.5, z: 22.0, yaw: 0.9 }
+    ]);
+
+    const flash = document.getElementById('damageFlash');
+    flash.style.opacity = '0.85';
+    setTimeout(() => {
+      flash.style.opacity = '0';
+    }, 550);
+
+    setTimeout(() => {
+      this.showSubtitle(
+        'SGT. VANCE (RADIO)',
+        'Power grid just blew! The main blast door dropped between us—crawl through the low maintenance bypass duct [CTRL] and get Tech. Reyes out!',
+        true,
+        7500
+      );
+    }, 1100);
+
+    this.advanceStage(3, true);
+  }
+
+  handleReyesRescue() {
+    this.sound.playRadioComms(false);
+    this.showSubtitle(
+      'TECH. REYES',
+      'Thank goodness you made it through the duct! The west substation door leads straight to Extraction Helipad LZ-01—Vance is meeting us outside!',
+      false,
+      6500
+    );
+    this.advanceStage(4, true);
+  }
+
+  // --- MISSION 02 HANDLERS ---
+  handleMission2Briefing() {
+    this.sound.playRadioComms(false);
+    this.spawnEnemySquad('m2_yard_garrison', [
+      { x: -7.5, z: -15.5, yaw: Math.PI },
+      { x: 6.5, z: -14.0, yaw: Math.PI },
+      { x: -20.5, z: -12.0, yaw: 2.2 },
+      { x: 16.5, z: -9.5, yaw: -2.2 },
+      { x: 21.5, z: 2.0, yaw: Math.PI }
+    ]);
+    this.showSubtitle(
+      'TECH. REYES',
+      'Hostile garrison detected across the Container Yard! Shoot or disable Jammers Alpha, Beta, and Gamma so I can isolate the carrier signal!',
+      false,
+      6800
+    );
+    this.advanceStage(1, true);
+  }
+
+  handleJammerDisable(index) {
+    if (this.jammersDisabled[index]) return;
+    this.jammersDisabled[index] = true;
+    this.sound.playInteract('success');
+
+    const vis = this.jammerVisuals[index];
+    if (vis) {
+      vis.beaconMat.diffuseColor = new BABYLON.Color3(0.2, 0.85, 0.45);
+      vis.beaconMat.emissiveColor = new BABYLON.Color3(0.15, 0.75, 0.35);
+      vis.animEntry.speed = 0;
+    }
+
+    const count = this.jammersDisabled.filter(Boolean).length;
+    if (count < 3) {
+      this.showSubtitle(
+        'TECH. REYES',
+        `Jammer offline (${count}/3). Interference dropping—keep moving to the remaining transponders!`,
+        false,
+        4500
+      );
+      this.updateObjectiveHUD();
+    } else {
+      this.spawnEnemySquad('m2_bunker_defenders', [
+        { x: 15.5, z: 9.5, yaw: Math.PI },
+        { x: 21.5, z: 14.5, yaw: -1.6 },
+        { x: 22.0, z: 21.5, yaw: -2.1 }
+      ]);
+      this.showSubtitle(
+        'SGT. VANCE',
+        'All three coastal jammers neutralized! Breach the Radar Control Bunker and decrypt the carrier signal.',
+        false,
+        6000
+      );
+      this.advanceStage(2, true);
+    }
+  }
+
+  openDecryptionPuzzle() {
+    this.openPowerPuzzle(true);
+  }
+
+  triggerMission2Lockdown() {
+    if (this.powerFailed) return;
+    this.setPowerFailureVisuals(true);
+    this.sound.triggerPowerFailureAudio();
+    this.spawnEnemySquad('m2_lz_ambush', [
+      { x: -1.5, z: 20.5, yaw: 1.5 },
+      { x: -8.5, z: 27.5, yaw: 1.8 },
+      { x: -14.5, z: 31.5, yaw: 2.1 }
+    ]);
+
+    const flash = document.getElementById('damageFlash');
+    flash.style.opacity = '0.85';
+    setTimeout(() => {
+      flash.style.opacity = '0';
+    }, 550);
+
+    setTimeout(() => {
+      this.showSubtitle(
+        'TECH. REYES (RADIO)',
+        'Decryption triggered an automated defense lockdown! The bunker shutter is sealed and security lasers are live in the West Corridor—crawl through the ventilation bypass and hit the manual override!',
+        true,
+        7800
+      );
+    }, 1050);
+
+    this.advanceStage(3, true);
+  }
+
+  handleMission2Override() {
+    this.sound.playInteract('success');
+    this.setPowerFailureVisuals(false);
+    this.sound.stopEmergencyTheme();
+    this.m2OverrideLamp.material.emissiveColor = new BABYLON.Color3(0.2, 0.9, 0.45);
+
+    this.showSubtitle(
+      'SGT. VANCE',
+      'Blast shutter and laser grid are offline! Regrouping on you now—let us move to Extraction LZ-02!',
+      false,
+      5800
+    );
+    this.advanceStage(4, true);
+  }
+
+  openPowerPuzzle(isMission2Decrypt = false) {
+    this.isPuzzleOpen = true;
+    this.exitPointerLockSafe();
+    const overlay = document.getElementById('puzzleOverlay');
+    const grid = document.getElementById('relayGrid');
+    const statusText = document.getElementById('puzzleStatusText');
+    const titleText = document.getElementById('puzzleTitleText');
+    const descText = document.getElementById('puzzleDescText');
+
+    grid.innerHTML = '';
+    if (isMission2Decrypt) {
+      titleText.textContent = 'RADAR ARRAY DECRYPTION // SIG-07';
+      descText.textContent = 'Tune each carrier frequency channel until the amber harmonic aligns with the cyan cipher lock.';
+      statusText.textContent = 'CIPHER LOCKED';
+    } else {
+      titleText.textContent = 'SUBSTATION GRID CONTROLLER // BUS-04';
+      descText.textContent = 'Cycle each power phase bus until the illuminated amber load bar aligns with the cyan target marker.';
+      statusText.textContent = 'SYNC REQUIRED';
+    }
+    statusText.style.color = 'var(--accent-cyan)';
+
+    const diff = this.saveManager.data.settings.difficulty;
+    const busCount = diff === 'easy' ? 3 : diff === 'normal' ? 4 : 5;
+    const levels = 5;
+    const buses = [];
+
+    for (let i = 0; i < busCount; i++) {
+      const target = Math.floor(Math.random() * levels);
+      let current = (target + 1 + Math.floor(Math.random() * (levels - 1))) % levels;
+      buses.push({ id: i, current, target });
+    }
+
+    const renderBuses = () => {
+      grid.innerHTML = '';
+      let allAligned = true;
+
+      buses.forEach((bus) => {
+        const aligned = bus.current === bus.target;
+        if (!aligned) allAligned = false;
+
+        const row = document.createElement('div');
+        row.className = 'relay-row' + (aligned ? ' aligned' : '');
+
+        const label = document.createElement('span');
+        label.style.fontSize = '12px';
+        label.textContent = isMission2Decrypt ? `FREQ 0${bus.id + 1}` : `PHASE 0${bus.id + 1}`;
+
+        const bars = document.createElement('div');
+        bars.className = 'relay-bars';
+        for (let c = 0; c < levels; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'relay-cell';
+          if (c <= bus.current) cell.classList.add('active');
+          if (c === bus.target) cell.classList.add('target-marker');
+          bars.appendChild(cell);
+        }
+
+        const btn = document.createElement('button');
+        btn.className = 'relay-btn';
+        btn.textContent = aligned ? 'LOCKED' : isMission2Decrypt ? 'TUNE' : 'CYCLE';
+        btn.onclick = () => {
+          bus.current = (bus.current + 1) % levels;
+          this.sound.playInteract('terminal');
+          renderBuses();
+        };
+
+        row.appendChild(label);
+        row.appendChild(bars);
+        row.appendChild(btn);
+        grid.appendChild(row);
+      });
+
+      if (allAligned) {
+        statusText.textContent = isMission2Decrypt ? 'SECURITY LOCKDOWN TRIGGERED!' : 'GRID SURGE DETECTED!';
+        statusText.style.color = 'var(--accent-red)';
+        this.sound.playInteract('success');
+        setTimeout(() => {
+          overlay.classList.add('hidden');
+          this.isPuzzleOpen = false;
+          this.requestPointerLock();
+          if (isMission2Decrypt) {
+            this.triggerMission2Lockdown();
+          } else {
+            this.triggerPowerFailureEvent();
+          }
+        }, 650);
+      }
+    };
+
+    renderBuses();
+    overlay.classList.remove('hidden');
+  }
+
+  setPowerFailureVisuals(failed) {
+    this.powerFailed = failed;
+    const statusBadge = document.getElementById('hudZoneStatus');
+
+    if (this.currentMission === 2) {
+      if (this.m2ExitShutter) {
+        this.m2ExitShutter.position.y = failed ? 1.45 : 4.1;
+      }
+      this.laserBeams.forEach((b) => {
+        b.mesh.isVisible = failed;
+      });
+      this.interiorLights.forEach((l) => {
+        l.intensity = failed ? 0.08 : 0.85;
+      });
+      this.emergencyLights.forEach((l) => {
+        l.intensity = failed ? 1.2 : 0;
+      });
+      statusBadge.textContent = failed ? 'DEFENSE LOCKDOWN // LASERS LIVE' : 'STATION GRID: NOMINAL';
+      statusBadge.classList.toggle('alert', failed);
+      return;
+    }
+
+    if (failed) {
+      this.blastDoor.position.y = 1.45;
+      this.interiorLights.forEach((l) => {
+        l.intensity = 0.05;
+      });
+      this.emergencyLights.forEach((l) => {
+        l.intensity = 1.1;
+      });
+      this.hemiLight.intensity = 0.38;
+      this.sunLight.intensity = 0.62;
+      statusBadge.textContent = 'EMERGENCY POWER // LOCKDOWN';
+      statusBadge.classList.add('alert');
+    } else {
+      this.blastDoor.position.y = 4.1;
+      this.interiorLights.forEach((l) => {
+        l.intensity = 0.75;
+      });
+      this.emergencyLights.forEach((l) => {
+        l.intensity = 0;
+      });
+      this.hemiLight.intensity = 0.65;
+      this.sunLight.intensity = 1.15;
+      statusBadge.textContent = 'GRID POWER: NOMINAL';
+      statusBadge.classList.remove('alert');
+    }
+  }
+
+  advanceStage(newStage, allowCheckpoint = true) {
+    this.missionStage = newStage;
+    const diff = this.saveManager.data.settings.difficulty;
+
+    const vanceBadge = document.getElementById('vanceStatus');
+    const reyesBadge = document.getElementById('reyesStatus');
+
+    if (this.currentMission === 2) {
+      if (newStage === 0) {
+        this.vance.followTarget = null;
+        this.reyes.followTarget = null;
+        vanceBadge.textContent = 'PIER INSERTION';
+        vanceBadge.classList.remove('warn');
+        reyesBadge.textContent = 'PIER INSERTION';
+        reyesBadge.classList.remove('warn');
+      } else if (newStage === 1 || newStage === 2) {
+        this.vance.followTarget = this.playerCollider.position;
+        this.reyes.followTarget = this.playerCollider.position;
+        vanceBadge.textContent = 'ESCORTING';
+        vanceBadge.classList.remove('warn');
+        reyesBadge.textContent = 'SCANNING';
+        reyesBadge.classList.remove('warn');
+      } else if (newStage === 3) {
+        this.vance.followTarget = null;
+        this.reyes.followTarget = null;
+        this.vance.root.position.set(12.2, 0.12, 21.0);
+        this.reyes.root.position.set(13.8, 0.12, 20.2);
+        vanceBadge.textContent = 'LOCKED IN BUNKER';
+        vanceBadge.classList.add('warn');
+        reyesBadge.textContent = 'LOCKED IN BUNKER';
+        reyesBadge.classList.add('warn');
+      } else if (newStage === 4) {
+        this.vance.root.position.set(4.5, 0.12, 21.5);
+        this.reyes.root.position.set(6.0, 0.12, 22.2);
+        this.vance.followTarget = this.playerCollider.position;
+        this.reyes.followTarget = this.playerCollider.position;
+        vanceBadge.textContent = 'EXTRACTING';
+        vanceBadge.classList.remove('warn');
+        reyesBadge.textContent = 'EXTRACTING';
+        reyesBadge.classList.remove('warn');
+      }
+    } else {
+      if (newStage === 0) {
+        this.vance.followTarget = null;
+        this.reyes.followTarget = null;
+        vanceBadge.textContent = 'STAGING';
+        vanceBadge.classList.remove('warn');
+        reyesBadge.textContent = 'UNACCOUNTED';
+        reyesBadge.classList.add('warn');
+      } else if (newStage === 1) {
+        this.vance.followTarget = this.playerCollider.position;
+        vanceBadge.textContent = 'ESCORTING';
+        vanceBadge.classList.remove('warn');
+      } else if (newStage === 2) {
+        this.vance.followTarget = this.playerCollider.position;
+        vanceBadge.textContent = 'ESCORTING';
+        vanceBadge.classList.remove('warn');
+      } else if (newStage === 3) {
+        this.vance.followTarget = null;
+        this.vance.root.position.set(16.7, 0.12, 13.0);
+        vanceBadge.textContent = 'HOLDING DOOR';
+        vanceBadge.classList.add('warn');
+        reyesBadge.textContent = 'STRANDED';
+        reyesBadge.classList.add('warn');
+      } else if (newStage === 4) {
+        this.vance.root.position.set(10.5, 0.12, 27.5);
+        this.vance.followTarget = this.playerCollider.position;
+        this.reyes.followTarget = this.playerCollider.position;
+        vanceBadge.textContent = 'EXTRACTING';
+        vanceBadge.classList.remove('warn');
+        reyesBadge.textContent = 'EXTRACTING';
+        reyesBadge.classList.remove('warn');
+      }
+    }
+
+    this.updateObjectiveHUD();
+
+    if (allowCheckpoint) {
+      const shouldSave =
+        diff === 'easy' ||
+        (diff === 'normal' && (newStage === 1 || newStage === 3 || newStage === 4)) ||
+        (diff === 'hard' && newStage === 3);
+
+      if (shouldSave) {
+        this.saveManager.saveCheckpoint({
+          missionId: this.currentMission,
+          stage: this.missionStage,
+          elapsed: this.missionElapsed,
+          health: this.playerHealth,
+          powerFailed: this.powerFailed,
+          jammersDisabled: [...this.jammersDisabled],
+          playerPos: {
+            x: this.playerCollider.position.x,
+            y: this.playerCollider.position.y,
+            z: this.playerCollider.position.z
+          },
+          playerYaw: this.camera.rotation.y,
+          vancePos: { x: this.vance.root.position.x, z: this.vance.root.position.z },
+          reyesPos: { x: this.reyes.root.position.x, z: this.reyes.root.position.z }
+        });
+        this.showToast('CHECKPOINT SAVED');
+      }
+    }
+  }
+
+  completeMission() {
+    if (this.missionStage === 5) return;
+    this.missionStage = 5;
+    this.isPlaying = false;
+    this.sound.stopEmergencyTheme();
+    this.sound.playInteract('success');
+    this.exitPointerLockSafe();
+
+    this.saveManager.markCompleted(this.currentMission);
+    this.refreshMainMenuUI();
+
+    const mins = Math.floor(this.missionElapsed / 60).toString().padStart(2, '0');
+    const secs = Math.floor(this.missionElapsed % 60).toString().padStart(2, '0');
+    document.getElementById('statTime').textContent = `${mins}:${secs}`;
+    document.getElementById('statDiff').textContent = this.saveManager.data.settings.difficulty.toUpperCase();
+    document.getElementById('statHealth').textContent = `${this.playerHealth}%`;
+
+    const nextBtn = document.getElementById('btnNextMission');
+    if (this.currentMission === 1) {
+      document.getElementById('completeTitle').textContent = 'MISSION 01 ACCOMPLISHED';
+      document.getElementById('completeSubtitle').textContent = 'Fireteam Vanguard and Tech. Reyes safely extracted from Outpost Vanguard.';
+      document.getElementById('statSubLabel').textContent = 'PERSONNEL RESCUED';
+      document.getElementById('statSubVal').textContent = '2 / 2';
+      nextBtn.style.display = 'flex';
+    } else {
+      document.getElementById('completeTitle').textContent = 'MISSION 02 ACCOMPLISHED';
+      document.getElementById('completeSubtitle').textContent = 'Coastal jammers neutralized, signal decrypted, and Fireteam Vanguard extracted from Radar Station 07.';
+      document.getElementById('statSubLabel').textContent = 'JAMMERS NEUTRALIZED';
+      document.getElementById('statSubVal').textContent = '3 / 3';
+      nextBtn.style.display = 'none';
+    }
+
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('worldMarker').style.display = 'none';
+    document.getElementById('completeScreen').classList.remove('hidden');
+  }
+
+  getCurrentObjectiveData() {
+    const diff = this.saveManager.data.settings.difficulty;
+
+    if (this.currentMission === 2) {
+      const jammerTargets = [
+        new BABYLON.Vector3(-25.5, 1.5, -14.5),
+        new BABYLON.Vector3(18.0, 1.5, -13.5),
+        new BABYLON.Vector3(26.5, 1.5, 3.0)
+      ];
+      const nextJammerIdx = this.jammersDisabled.findIndex((d) => !d);
+      const disabledCount = this.jammersDisabled.filter(Boolean).length;
+
+      switch (this.missionStage) {
+        case 0:
+          return {
+            title: 'Coordinate at Naval Pier',
+            desc: 'Speak with Sgt. Vance and Tech. Reyes on the insertion pier [E].',
+            target: new BABYLON.Vector3(this.vance.root.position.x, 1.5, this.vance.root.position.z)
+          };
+        case 1:
+          return {
+            title: `Neutralize Signal Jammers (${disabledCount}/3)`,
+            desc: diff === 'hard'
+              ? 'Locate and disable all three coastal jamming transponders.'
+              : 'Track down the red-beacon signal jammers across the West Depot, Container Bay, and Bunker Annex.',
+            target: nextJammerIdx >= 0 ? jammerTargets[nextJammerIdx] : new BABYLON.Vector3(24.3, 1.4, 17.5)
+          };
+        case 2:
+          return {
+            title: 'Decrypt Rogue Carrier Signal',
+            desc: 'Enter the Radar Control Bunker and access the Decryption Terminal.',
+            target: new BABYLON.Vector3(24.3, 1.4, 17.5)
+          };
+        case 3:
+          return {
+            title: 'Bypass Automated Security Grid',
+            desc: diff === 'hard'
+              ? 'Breach the West Corridor and override the lockdown gate.'
+              : 'Crawl [CTRL] through the Bunker Ventilation Bypass, crouch under the security laser, and hit the Override Switch.',
+            target: new BABYLON.Vector3(0.5, 1.4, 24.2)
+          };
+        case 4:
+        default:
+          return {
+            title: 'Extract at Cliffside LZ-02',
+            desc: 'Lead Sgt. Vance and Tech. Reyes north-west to Extraction Helipad LZ-02.',
+            target: new BABYLON.Vector3(-16.0, 1.2, 34.0)
+          };
+      }
+    }
+
+    switch (this.missionStage) {
+      case 0:
+        return {
+          title: 'Meet Your Team',
+          desc: 'Approach Sgt. Vance in the central staging area and press [E] to speak.',
+          target: new BABYLON.Vector3(this.vance.root.position.x, 1.5, this.vance.root.position.z)
+        };
+      case 1:
+        return {
+          title: 'Investigate Comms Failure',
+          desc: diff === 'hard'
+            ? 'Locate the outpost communications terminal.'
+            : 'Enter the Operations Room on the east side and inspect the main comms console.',
+          target: new BABYLON.Vector3(21.8, 1.4, 1.8)
+        };
+      case 2:
+        return {
+          title: 'Restore Facility Power Grid',
+          desc: 'Follow the Service Corridor north to the Substation and synchronize Bus-04.',
+          target: new BABYLON.Vector3(17.5, 1.4, 35.2)
+        };
+      case 3:
+        return {
+          title: 'Rescue Stranded Technician',
+          desc: diff === 'hard'
+            ? 'Find an alternate route around the sealed blast door to reach Tech. Reyes.'
+            : 'Crouch [CTRL] through the west Maintenance Bypass Duct to reach Tech. Reyes in the North Substation.',
+          target: new BABYLON.Vector3(this.reyes.root.position.x, 1.5, this.reyes.root.position.z)
+        };
+      case 4:
+      default:
+        return {
+          title: 'Proceed to Extraction Point',
+          desc: 'Escort Tech. Reyes and Sgt. Vance to the North-West Extraction Helipad LZ-01.',
+          target: new BABYLON.Vector3(-15.0, 1.2, 28.0)
+        };
+    }
+  }
+
+  updateObjectiveHUD() {
+    const obj = this.getCurrentObjectiveData();
+    document.getElementById('hudObjTitle').textContent = obj.title;
+    document.getElementById('hudObjDesc').textContent = obj.desc;
+
+    const listEl = document.getElementById('briefingObjectives');
+    if (listEl) {
+      const stages = this.currentMission === 2
+        ? [
+            '01. Coordinate with Fireteam Vanguard on Naval Pier',
+            '02. Neutralize Coastal Signal Jammers (Alpha, Beta, Gamma)',
+            '03. Decrypt Rogue Carrier Signal in Radar Bunker',
+            '04. Crawl Bypass & Override Security Laser Lockdown',
+            '05. Escort Fireteam to Extraction LZ-02'
+          ]
+        : [
+            '01. Link up with Sgt. Vance in Staging',
+            '02. Diagnose Comms Blackout in Operations Room',
+            '03. Synchronize Substation Power Grid Bus-04',
+            '04. Rescue Stranded Tech. Reyes via Maintenance Duct',
+            '05. Escort Fireteam to Extraction Helipad LZ-01'
+          ];
+      listEl.innerHTML = stages
+        .map((label, idx) => {
+          const cls = idx < this.missionStage ? 'done' : idx === this.missionStage ? 'current' : '';
+          return `<li class="${cls}">${label}</li>`;
+        })
+        .join('');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // FRAME UPDATE LOOP: MOVEMENT, COLLISION, HUD & WAYPOINTS
+  // --------------------------------------------------------------------------
+  update(dt) {
+    this.waterTime += dt;
+    if (this.oceanMat) {
+      this.oceanMat.diffuseColor.b = 0.35 + Math.sin(this.waterTime * 0.9) * 0.03;
+    }
+
+    // Pulse emergency lights when grid is down
+    if (this.powerFailed) {
+      const pulse = 0.65 + Math.sin(this.waterTime * 5.5) * 0.45;
+      this.emergencyLights.forEach((l) => {
+        l.intensity = pulse;
+      });
+    }
+
+    // Animate Mission 02 radar dishes, jammers & moored boat
+    this.animatedProps.forEach((prop) => {
+      if (!prop.mesh || prop.mesh.isDisposed()) return;
+      if (prop.type === 'spinY' && prop.speed) {
+        prop.mesh.rotation.y += prop.speed * dt;
+      } else if (prop.type === 'bob') {
+        prop.mesh.position.y = prop.baseY + Math.sin(this.waterTime * prop.speed) * prop.amp;
+      }
+    });
+
+    if (!this.isPlaying || this.isPaused || this.isPuzzleOpen || this.isBriefingOpen) {
+      return;
+    }
+
+    this.missionElapsed += dt;
+    this.updateWeaponsAndCombat(dt);
+    this.updatePlayerMovement(dt);
+    this.updateLaserHazards(dt);
+    this.updateZoneDisplay();
+    this.updateInteractables();
+
+    const pPos = this.playerCollider.position;
+    this.vance.update(dt, pPos, this.npcObstacles);
+    this.reyes.update(dt, pPos, this.npcObstacles);
+
+    // Extraction Zone Arrival Check (Stage 4 -> Complete)
+    if (this.missionStage === 4) {
+      const lzX = this.currentMission === 2 ? -16.0 : -15.0;
+      const lzZ = this.currentMission === 2 ? 34.0 : 28.0;
+      const distToLZ = Math.hypot(pPos.x - lzX, pPos.z - lzZ);
+      if (distToLZ < 6.2) {
+        this.completeMission();
+      }
+    }
+
+    this.updateCompassAndMarker();
+  }
+
+  updateWeaponsAndCombat(dt) {
+    if (this.fireTimer > 0) this.fireTimer -= dt;
+
+    // Muzzle flash fade
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer -= dt;
+      if (this.muzzleFlashTimer <= 0) {
+        this.muzzleFlashMesh.isVisible = false;
+        this.muzzleLight.intensity = 0;
+      }
+    }
+
+    // Automatic carbine fire while LMB held
+    const w = this.weapons[this.currentWeaponKey];
+    if (this.isFiring && w.auto && !this.isReloading && this.fireTimer <= 0) {
+      this.firePlayerWeapon();
+    }
+
+    // Reload timer completion
+    if (this.isReloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        const needed = w.magSize - w.mag;
+        const transfer = Math.min(needed, w.reserve);
+        w.mag += transfer;
+        w.reserve -= transfer;
+        this.isReloading = false;
+        this.updateAmmoHUD();
+      }
+    }
+
+    // Smooth ADS FOV & Viewmodel Position
+    const targetFov = this.isADS ? 0.74 : 1.05;
+    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 14);
+
+    const forwardInput = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0);
+    const strafeInput = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
+    const isMoving = Math.abs(forwardInput) + Math.abs(strafeInput) > 0;
+    if (isMoving) this.weaponSwayTime += dt * 9.5;
+
+    this.weaponKickZ += (0 - this.weaponKickZ) * Math.min(1, dt * 18);
+    this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 14);
+
+    const baseX = this.isADS ? 0.0 : 0.24;
+    const baseY = this.isReloading ? -0.38 : this.isADS ? -0.145 : -0.22;
+    const baseZ = this.isADS ? 0.36 : 0.48;
+    const swayX = isMoving && !this.isADS ? Math.cos(this.weaponSwayTime * 0.5) * 0.012 : 0;
+    const swayY = isMoving && !this.isADS ? Math.abs(Math.sin(this.weaponSwayTime)) * 0.012 : 0;
+
+    this.weaponRoot.position.x += (baseX + swayX - this.weaponRoot.position.x) * Math.min(1, dt * 16);
+    this.weaponRoot.position.y += (baseY - swayY - this.weaponRoot.position.y) * Math.min(1, dt * 16);
+    this.weaponRoot.position.z += (baseZ - this.weaponKickZ - this.weaponRoot.position.z) * Math.min(1, dt * 20);
+    this.weaponRoot.rotation.x = this.isReloading ? 0.55 : this.recoilPitch * 1.4;
+
+    // Crosshair dynamic bloom & enemy target highlight
+    const bloom = this.isADS ? 2 : 7 + this.weaponKickZ * 160 + (isMoving ? 5 : 0);
+    document.getElementById('chTop').style.top = `${-9 - bloom}px`;
+    document.getElementById('chBottom').style.top = `${bloom}px`;
+    document.getElementById('chLeft').style.left = `${-9 - bloom}px`;
+    document.getElementById('chRight').style.left = `${bloom}px`;
+
+    // Out-of-combat Suit Health Regeneration
+    const diff = this.saveManager.data.settings.difficulty;
+    const maxRegen = diff === 'hard' ? 75 : 100;
+    if (this.playerHealth < maxRegen && this.missionElapsed - this.lastDamageTime > 4.2) {
+      this.playerHealth = Math.min(maxRegen, this.playerHealth + 8 * dt);
+      this.updateHealthHUD();
+    }
+
+    // Update Enemies & Tracers
+    this.enemies.forEach((enemy) => enemy.update(dt, this));
+
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const t = this.tracers[i];
+      t.life -= dt;
+      t.mesh.position.addInPlace(t.dir.scale(t.speed * dt));
+      if (t.life <= 0) {
+        t.mesh.dispose();
+        t.mat.dispose();
+        this.tracers.splice(i, 1);
+      }
+    }
+
+    // Sgt. Vance Allied Fire Support against nearby hostiles
+    if (this.vance && !this.vance.root.isDisposed()) {
+      this.vanceFireTimer -= dt;
+      let nearestEnemy = null;
+      let nearestDist = 24;
+      for (const enemy of this.enemies) {
+        if (enemy.isDead) continue;
+        const d = BABYLON.Vector3.Distance(this.vance.root.position, enemy.root.position);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestEnemy = enemy;
+        }
+      }
+      if (nearestEnemy && this.vanceFireTimer <= 0) {
+        const vOrigin = this.vance.root.position.add(new BABYLON.Vector3(0, 1.25, 0));
+        const eTarget = nearestEnemy.root.position.add(new BABYLON.Vector3(0, 1.2, 0));
+        if (this.hasLineOfSight(vOrigin, eTarget)) {
+          this.vanceFireTimer = 0.85 + Math.random() * 0.5;
+          this.sound.playGunshot('rifle', true);
+          this.spawnTracer(vOrigin, eTarget, new BABYLON.Color3(0.3, 0.85, 1.0));
+          const killed = nearestEnemy.takeDamage(18, false);
+          if (killed) {
+            this.enemiesKilled += 1;
+            this.updateAmmoHUD();
+          }
+        }
+      }
+    }
+  }
+
+  updateLaserHazards(dt) {
+    if (this.laserHitCooldown > 0) this.laserHitCooldown -= dt;
+    if (this.currentMission !== 2 || !this.powerFailed) return;
+
+    const p = this.playerCollider.position;
+    const headY = p.y + this.currentEllipsoidY;
+    const footY = p.y - this.currentEllipsoidY;
+
+    for (const beam of this.laserBeams) {
+      if (!beam.mesh.isVisible) continue;
+      if (Math.abs(p.x - beam.x) < 0.42 && p.z > beam.minZ && p.z < beam.maxZ) {
+        if (headY > beam.minY && footY < beam.maxY && this.laserHitCooldown <= 0) {
+          this.laserHitCooldown = 1.1;
+          this.playerHealth = Math.max(25, this.playerHealth - 15);
+          document.getElementById('hudHealthVal').textContent = `${this.playerHealth}%`;
+          const bar = document.getElementById('hudHealthBar');
+          bar.style.width = `${this.playerHealth}%`;
+          bar.style.backgroundColor = this.playerHealth <= 40 ? 'var(--accent-red)' : 'var(--accent-amber)';
+
+          this.sound.playInteract('error');
+          const flash = document.getElementById('damageFlash');
+          flash.style.opacity = '0.9';
+          setTimeout(() => {
+            flash.style.opacity = '0';
+          }, 350);
+          this.showToast('SECURITY LASER CONTACT — CROUCH [CTRL] TO PASS');
+        }
+      }
+    }
+  }
+
+  updatePlayerMovement(dt) {
+    const forwardInput = (this.keys['KeyW'] ? 1 : 0) - (this.keys['KeyS'] ? 1 : 0);
+    const strafeInput = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
+    const wantsCrouch = !!(this.keys['ControlLeft'] || this.keys['ControlRight'] || this.keys['KeyC']);
+    const wantsSprint = !!(this.keys['ShiftLeft'] || this.keys['ShiftRight']) && forwardInput > 0 && !wantsCrouch;
+
+    // Smooth Crouch & Stand Transitions with Ceiling Check inside Maintenance Bypass Duct
+    if (wantsCrouch) {
+      this.isCrouching = true;
+    } else if (this.isCrouching && this.canStandUp()) {
+      this.isCrouching = false;
+    }
+
+    const targetEllipsoidY = this.isCrouching ? this.crouchingEllipsoidY : this.standingEllipsoidY;
+    const prevEllipsoidY = this.currentEllipsoidY;
+    this.currentEllipsoidY += (targetEllipsoidY - this.currentEllipsoidY) * Math.min(1, dt * 10);
+    this.playerCollider.ellipsoid.y = this.currentEllipsoidY;
+
+    // Compensate collider center Y so feet stay flush with floor as ellipsoid expands
+    const deltaY = this.currentEllipsoidY - prevEllipsoidY;
+    if (deltaY > 0) {
+      this.playerCollider.position.y += deltaY;
+    }
+
+    const targetEyeOffset = this.isCrouching ? this.crouchingEyeOffset : this.standingEyeOffset;
+    this.currentEyeOffset += (targetEyeOffset - this.currentEyeOffset) * Math.min(1, dt * 10);
+
+    const stanceLabel = this.isCrouching ? 'CROUCHED' : wantsSprint ? 'SPRINTING' : 'ERECT';
+    document.getElementById('hudStance').textContent = `STANCE: ${stanceLabel}`;
+
+    // Horizontal Movement Vector
+    const yaw = this.camera.rotation.y;
+    const forward = new BABYLON.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new BABYLON.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+    let moveDir = forward.scale(forwardInput).add(right.scale(strafeInput));
+    const isMoving = moveDir.lengthSquared() > 0.001;
+    if (isMoving) {
+      moveDir.normalize();
+    }
+
+    const speed = this.isCrouching ? 2.5 : wantsSprint ? 6.6 : 4.3;
+
+    // Jumping & Gravity
+    if (this.keys['Space'] && this.isGrounded && !this.isCrouching) {
+      this.verticalVel = 5.4;
+      this.isGrounded = false;
+    }
+
+    this.verticalVel -= 14.5 * dt;
+    const displacement = new BABYLON.Vector3(
+      moveDir.x * speed * dt,
+      this.verticalVel * dt,
+      moveDir.z * speed * dt
+    );
+
+    const beforeY = this.playerCollider.position.y;
+    this.playerCollider.moveWithCollisions(displacement);
+    const afterY = this.playerCollider.position.y;
+
+    // Grounded check when downward velocity is arrested by floor collision
+    if (this.verticalVel < 0 && Math.abs(afterY - beforeY) < Math.abs(displacement.y) * 0.35) {
+      this.verticalVel = -0.5;
+      this.isGrounded = true;
+    } else if (afterY <= 0.14 + this.currentEllipsoidY) {
+      this.playerCollider.position.y = 0.14 + this.currentEllipsoidY;
+      this.verticalVel = -0.5;
+      this.isGrounded = true;
+    } else {
+      this.isGrounded = false;
+    }
+
+    // Sync First-Person Camera to Player Collider
+    this.camera.position.x = this.playerCollider.position.x;
+    this.camera.position.y = this.playerCollider.position.y + this.currentEyeOffset;
+    this.camera.position.z = this.playerCollider.position.z;
+
+    // Footstep cadence
+    if (isMoving && this.isGrounded) {
+      this.footstepTimer -= dt * (wantsSprint ? 1.55 : this.isCrouching ? 0.7 : 1.0);
+      if (this.footstepTimer <= 0) {
+        this.sound.playFootstep(wantsSprint, this.isCrouching);
+        this.footstepTimer = 0.48;
+      }
+    } else {
+      this.footstepTimer = 0.12;
+    }
+  }
+
+  canStandUp() {
+    const p = this.playerCollider.position;
+    if (this.currentMission === 2) {
+      if (p.x > 9.1 && p.x < 10.9 && p.z > 16.4 && p.z < 18.6) {
+        return false;
+      }
+      return true;
+    }
+    if (p.x > 11.4 && p.x < 13.5 && p.z > 14.1 && p.z < 15.9) {
+      return false;
+    }
+    return true;
+  }
+
+  updateZoneDisplay() {
+    const p = this.playerCollider.position;
+    if (this.currentMission === 2) {
+      let zone = 'RADAR STATION 07 // CONTAINER YARD';
+      if (p.z < -26) {
+        zone = 'SECTOR 07 // NAVAL INSERTION PIER';
+      } else if (p.x > 10 && p.z >= 6 && p.z <= 26) {
+        zone = 'SECTOR 07 // RADAR CONTROL BUNKER';
+      } else if (p.x > -4 && p.x <= 10 && p.z >= 15 && p.z <= 26) {
+        zone = 'SECTOR 07 // SECURITY CORRIDOR';
+      } else if (p.x < -8 && p.z > 26) {
+        zone = 'SECTOR 07 // EXTRACTION LZ-02';
+      } else if (p.x < -18 && p.z >= -8 && p.z <= 12) {
+        zone = 'SECTOR 07 // WEST FUEL DEPOT';
+      }
+      document.getElementById('hudZoneName').textContent = zone;
+      return;
+    }
+
+    let zone = 'OUTPOST VANGUARD // STAGING';
+    if (p.x > 9 && p.z >= -12 && p.z <= 6) {
+      zone = 'SECTOR 04 // OPERATIONS CENTER';
+    } else if (p.x > 11 && p.z > 6 && p.z <= 22) {
+      zone = 'SECTOR 04 // SERVICE CORRIDOR';
+    } else if (p.x > 8 && p.z > 22) {
+      zone = 'SECTOR 04 // NORTH SUBSTATION';
+    } else if (p.x < -10 && p.z < 16) {
+      zone = 'SECTOR 04 // MOTOR POOL';
+    } else if (p.x < -6 && p.z > 20) {
+      zone = 'SECTOR 04 // EXTRACTION LZ-01';
+    }
+    document.getElementById('hudZoneName').textContent = zone;
+  }
+
+  updateInteractables() {
+    const p = this.playerCollider.position;
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const item of this.interactables) {
+      if (!item.isAvailable()) continue;
+      const d = BABYLON.Vector3.Distance(p, item.position);
+      if (d <= item.radius && d < bestDist) {
+        best = item;
+        bestDist = d;
+      }
+    }
+
+    this.activeInteractable = best;
+    const prompt = document.getElementById('interactPrompt');
+    const reticle = document.getElementById('crosshair');
+    if (best) {
+      document.getElementById('interactText').textContent = best.label;
+      prompt.style.display = 'flex';
+      reticle.classList.add('active');
+    } else {
+      prompt.style.display = 'none';
+      reticle.classList.remove('active');
+    }
+  }
+
+  updateCompassAndMarker() {
+    const tape = document.getElementById('compassTape');
+    const pip = document.getElementById('compassObjPip');
+    const marker = document.getElementById('worldMarker');
+    const distLabel = document.getElementById('worldMarkerDist');
+
+    const deg = (((this.camera.rotation.y * 180) / Math.PI) % 360 + 360) % 360;
+    const cardinals = [
+      { d: 0, l: 'N', c: true },
+      { d: 45, l: 'NE', c: false },
+      { d: 90, l: 'E', c: true },
+      { d: 135, l: 'SE', c: false },
+      { d: 180, l: 'S', c: true },
+      { d: 225, l: 'SW', c: false },
+      { d: 270, l: 'W', c: true },
+      { d: 315, l: 'NW', c: false }
+    ];
+
+    // Rebuild cardinal ticks cleanly once
+    if (!this.compassBuilt) {
+      cardinals.forEach((item) => {
+        const el = document.createElement('span');
+        el.className = 'compass-tick' + (item.c ? ' cardinal' : '');
+        el.textContent = item.l;
+        el.dataset.deg = item.d;
+        tape.appendChild(el);
+      });
+      this.compassBuilt = true;
+    }
+
+    const width = tape.clientWidth || 320;
+    const pxPerDeg = width / 120; // 120-deg FOV strip
+
+    tape.querySelectorAll('.compass-tick').forEach((el) => {
+      const targetDeg = parseFloat(el.dataset.deg);
+      let delta = targetDeg - deg;
+      while (delta < -180) delta += 360;
+      while (delta > 180) delta -= 360;
+      const x = width * 0.5 + delta * pxPerDeg;
+      el.style.left = `${x}px`;
+      el.style.display = Math.abs(delta) <= 65 ? 'block' : 'none';
+    });
+
+    // Objective Bearing & 3D World Waypoint Projection
+    const obj = this.getCurrentObjectiveData();
+    if (!obj || !obj.target || this.missionStage >= 5) {
+      marker.style.display = 'none';
+      pip.style.display = 'none';
+      return;
+    }
+
+    const toObj = obj.target.subtract(this.playerCollider.position);
+    const horizDist = Math.hypot(toObj.x, toObj.z);
+    const objDeg = (((Math.atan2(toObj.x, toObj.z) * 180) / Math.PI) % 360 + 360) % 360;
+    let deltaObj = objDeg - deg;
+    while (deltaObj < -180) deltaObj += 360;
+    while (deltaObj > 180) deltaObj -= 360;
+
+    pip.style.display = 'block';
+    const clampedDelta = Math.max(-56, Math.min(56, deltaObj));
+    pip.style.left = `${width * 0.5 + clampedDelta * pxPerDeg}px`;
+
+    // Show 3D waypoint diamond when objective is in front of player (and hints enabled)
+    const showHints = this.saveManager.data.settings.difficulty !== 'hard';
+    if (showHints && Math.abs(deltaObj) < 75 && horizDist > 2.2) {
+      const screenPos = BABYLON.Vector3.Project(
+        obj.target,
+        BABYLON.Matrix.Identity(),
+        this.scene.getTransformMatrix(),
+        this.camera.viewport.toGlobal(this.engine.getRenderWidth(), this.engine.getRenderHeight())
+      );
+      if (screenPos.z > 0 && screenPos.z < 1) {
+        marker.style.display = 'flex';
+        marker.style.left = `${screenPos.x}px`;
+        marker.style.top = `${screenPos.y}px`;
+        distLabel.textContent = `${Math.round(horizDist)}m`;
+      } else {
+        marker.style.display = 'none';
+      }
+    } else {
+      marker.style.display = 'none';
+    }
+  }
+
+  showSubtitle(speaker, text, isRadio = false, duration = 5500) {
+    if (!this.saveManager.data.settings.subtitles) return;
+    const box = document.getElementById('subtitleBox');
+    const spk = document.getElementById('subSpeaker');
+    const txt = document.getElementById('subText');
+
+    spk.textContent = speaker;
+    spk.className = isRadio ? 'radio' : '';
+    txt.textContent = text;
+    box.style.display = 'block';
+
+    if (this.subtitleTimeout) clearTimeout(this.subtitleTimeout);
+    this.subtitleTimeout = setTimeout(() => {
+      box.style.display = 'none';
+    }, duration);
+  }
+
+  showToast(message) {
+    const toast = document.getElementById('toastBanner');
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => {
+      toast.style.opacity = '0';
+    }, 2600);
+  }
+
+  // --------------------------------------------------------------------------
+  // INPUT & MENU EVENT BINDINGS
+  // --------------------------------------------------------------------------
+  requestPointerLock() {
+    if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
+      try {
+        const res = this.canvas.requestPointerLock();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } catch (e) {}
+    }
+  }
+
+  exitPointerLockSafe() {
+    if (document.pointerLockElement && document.exitPointerLock) {
+      try {
+        document.exitPointerLock();
+      } catch (e) {}
+    }
+  }
+
+  bindUI() {
+    // Pointer Lock, Mouse Look & Weapon Fire / ADS
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (!this.isPlaying || this.isPaused || this.isPuzzleOpen || this.isBriefingOpen) return;
+      if (document.pointerLockElement !== this.canvas) {
+        this.requestPointerLock();
+      }
+      if (e.button === 0) {
+        this.isFiring = true;
+        this.firePlayerWeapon();
+      } else if (e.button === 2) {
+        this.isADS = true;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.isFiring = false;
+      if (e.button === 2) this.isADS = false;
+    });
+
+    window.addEventListener('wheel', (e) => {
+      if (!this.isPlaying || this.isPaused || this.isPuzzleOpen || this.isBriefingOpen) return;
+      if (Math.abs(e.deltaY) > 4) {
+        this.switchWeapon(this.currentWeaponKey === 'rifle' ? 'pistol' : 'rifle');
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== this.canvas) return;
+      if (!this.isPlaying || this.isPaused || this.isPuzzleOpen || this.isBriefingOpen) return;
+
+      const adsFactor = this.isADS ? 0.62 : 1.0;
+      const sens = this.saveManager.data.settings.sensitivity * 0.0022 * adsFactor;
+      this.camera.rotation.y += e.movementX * sens;
+      this.camera.rotation.x += e.movementY * sens;
+      const maxPitch = Math.PI / 2 - 0.08;
+      this.camera.rotation.x = Math.max(-maxPitch, Math.min(maxPitch, this.camera.rotation.x));
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== this.canvas) {
+        this.isFiring = false;
+        this.isADS = false;
+      }
+      if (
+        document.pointerLockElement !== this.canvas &&
+        this.isPlaying &&
+        !this.isPaused &&
+        !this.isPuzzleOpen &&
+        !this.isBriefingOpen
+      ) {
+        this.togglePause(true);
+      }
+    });
+
+    // Keyboard Controls
+    window.addEventListener('keydown', (e) => {
+      this.keys[e.code] = true;
+
+      if (e.code === 'Tab' && this.isPlaying && !this.isPaused && !this.isPuzzleOpen) {
+        e.preventDefault();
+        this.toggleBriefing();
+      } else if (e.code === 'Escape' && this.isPlaying) {
+        if (this.isPuzzleOpen) {
+          document.getElementById('puzzleOverlay').classList.add('hidden');
+          this.isPuzzleOpen = false;
+          this.requestPointerLock();
+        } else if (this.isBriefingOpen) {
+          this.toggleBriefing(false);
+        } else {
+          this.togglePause(!this.isPaused);
+        }
+      } else if (this.isPlaying && !this.isPaused && !this.isPuzzleOpen && !this.isBriefingOpen) {
+        if (e.code === 'KeyE' && this.activeInteractable) {
+          this.activeInteractable.onInteract();
+        } else if (e.code === 'KeyR') {
+          this.triggerReload();
+        } else if (e.code === 'Digit1') {
+          this.switchWeapon('rifle');
+        } else if (e.code === 'Digit2') {
+          this.switchWeapon('pistol');
+        } else if (e.code === 'KeyV') {
+          this.isADS = !this.isADS;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+    });
+
+    // Mission Selection
+    document.querySelectorAll('#missionSelector .diff-option').forEach((el) => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('#missionSelector .diff-option').forEach((m) => m.classList.remove('selected'));
+        el.classList.add('selected');
+        const mId = parseInt(el.dataset.mission, 10);
+        this.saveManager.updateSettings({ selectedMission: mId });
+        this.refreshMainMenuUI();
+      });
+    });
+
+    // Difficulty Selection
+    document.querySelectorAll('#difficultySelector .diff-option').forEach((el) => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('#difficultySelector .diff-option').forEach((d) => d.classList.remove('selected'));
+        el.classList.add('selected');
+        this.saveManager.updateSettings({ difficulty: el.dataset.diff });
+      });
+    });
+
+    // Main Menu Buttons
+    document.getElementById('btnNewGame').addEventListener('click', () => this.startMission(false));
+    document.getElementById('btnContinue').addEventListener('click', () => this.startMission(true));
+
+    let settingsReturnTarget = 'mainMenu';
+    document.getElementById('btnOpenSettings').addEventListener('click', () => {
+      settingsReturnTarget = 'mainMenu';
+      document.getElementById('mainMenu').classList.add('hidden');
+      document.getElementById('settingsMenu').classList.remove('hidden');
+    });
+
+    document.getElementById('btnPauseSettings').addEventListener('click', () => {
+      settingsReturnTarget = 'pauseMenu';
+      document.getElementById('pauseMenu').classList.add('hidden');
+      document.getElementById('settingsMenu').classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      document.getElementById('settingsMenu').classList.add('hidden');
+      document.getElementById(settingsReturnTarget).classList.remove('hidden');
+    });
+
+    // Settings Sliders & Toggles
+    const sensSlider = document.getElementById('optSensitivity');
+    sensSlider.addEventListener('input', () => {
+      const val = parseFloat(sensSlider.value);
+      document.getElementById('valSensitivity').textContent = `${val.toFixed(1)}x`;
+      this.saveManager.updateSettings({ sensitivity: val });
+    });
+
+    const volSlider = document.getElementById('optVolume');
+    volSlider.addEventListener('input', () => {
+      const val = parseFloat(volSlider.value);
+      document.getElementById('valVolume').textContent = `${Math.round(val * 100)}%`;
+      this.saveManager.updateSettings({ volume: val });
+      this.sound.setVolume(val);
+    });
+
+    document.querySelectorAll('#gfxGroup .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#gfxGroup .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.saveManager.updateSettings({ graphics: btn.dataset.val });
+        this.applyGraphicsQuality(btn.dataset.val);
+      });
+    });
+
+    document.querySelectorAll('#subGroup .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#subGroup .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const enabled = btn.dataset.val === 'on';
+        this.saveManager.updateSettings({ subtitles: enabled });
+        if (!enabled) document.getElementById('subtitleBox').style.display = 'none';
+      });
+    });
+
+    // Pause Menu Buttons
+    document.getElementById('btnResume').addEventListener('click', () => this.togglePause(false));
+    document.getElementById('btnRestart').addEventListener('click', () => this.startMission(false, this.currentMission));
+    document.getElementById('btnMainMenu').addEventListener('click', () => this.returnToMainMenu());
+
+    // Briefing & Puzzle Close Buttons
+    document.getElementById('btnCloseBriefing').addEventListener('click', () => this.toggleBriefing(false));
+    document.getElementById('btnClosePuzzle').addEventListener('click', () => {
+      document.getElementById('puzzleOverlay').classList.add('hidden');
+      this.isPuzzleOpen = false;
+      this.requestPointerLock();
+    });
+
+    // Mission Completion Buttons
+    document.getElementById('btnNextMission').addEventListener('click', () => this.startMission(false, 2));
+    document.getElementById('btnReplayMission').addEventListener('click', () => this.startMission(false, this.currentMission));
+    document.getElementById('btnCompleteMainMenu').addEventListener('click', () => this.returnToMainMenu());
+  }
+
+  syncSettingsUI() {
+    const s = this.saveManager.data.settings;
+    document.querySelectorAll('#missionSelector .diff-option').forEach((m) => {
+      m.classList.toggle('selected', parseInt(m.dataset.mission, 10) === (s.selectedMission || 1));
+    });
+    document.getElementById('optSensitivity').value = s.sensitivity;
+    document.getElementById('valSensitivity').textContent = `${s.sensitivity.toFixed(1)}x`;
+    document.getElementById('optVolume').value = s.volume;
+    document.getElementById('valVolume').textContent = `${Math.round(s.volume * 100)}%`;
+
+    document.querySelectorAll('#gfxGroup .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.val === s.graphics);
+    });
+    document.querySelectorAll('#subGroup .seg-btn').forEach((b) => {
+      b.classList.toggle('active', (b.dataset.val === 'on') === s.subtitles);
+    });
+    document.querySelectorAll('#difficultySelector .diff-option').forEach((d) => {
+      d.classList.toggle('selected', d.dataset.diff === s.difficulty);
+    });
+  }
+
+  refreshMainMenuUI() {
+    const selectedM = this.saveManager.data.settings.selectedMission || 1;
+    const subEl = document.getElementById('menuMissionSubtitle');
+    if (subEl) {
+      subEl.textContent = selectedM === 2
+        ? 'OPERATION 02: IRON TIDE // RADAR STATION 07'
+        : 'OPERATION 01: FIRST DEPLOYMENT // COASTAL SECTOR 04';
+    }
+
+    const cp = this.saveManager.data.checkpoint;
+    const btnCont = document.getElementById('btnContinue');
+    const meta = document.getElementById('checkpointMeta');
+    if (cp) {
+      btnCont.disabled = false;
+      const cpM = cp.missionId || 1;
+      meta.textContent = `M0${cpM} // STAGE 0${cp.stage + 1} SAVED`;
+    } else {
+      btnCont.disabled = true;
+      meta.textContent = 'NO SAVE DATA';
+    }
+
+    const comp = this.saveManager.data.completedMissions || {};
+    const badge = document.getElementById('completedBadge');
+    if (comp[1] || comp[2] || this.saveManager.data.completed) {
+      badge.style.display = 'block';
+      const tags = [];
+      if (comp[1] || this.saveManager.data.completed) tags.push('M01 CLEARED');
+      if (comp[2]) tags.push('M02 CLEARED');
+      badge.textContent = '✓ ' + tags.join('  •  ');
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  togglePause(pauseState) {
+    this.isPaused = pauseState;
+    const menu = document.getElementById('pauseMenu');
+    if (pauseState) {
+      menu.classList.remove('hidden');
+      this.exitPointerLockSafe();
+    } else {
+      menu.classList.add('hidden');
+      this.requestPointerLock();
+    }
+  }
+
+  toggleBriefing(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.isBriefingOpen;
+    this.isBriefingOpen = next;
+    const overlay = document.getElementById('briefingOverlay');
+    if (next) {
+      this.updateObjectiveHUD();
+      overlay.classList.remove('hidden');
+      this.exitPointerLockSafe();
+    } else {
+      overlay.classList.add('hidden');
+      this.requestPointerLock();
+    }
+  }
+
+  returnToMainMenu() {
+    this.isPlaying = false;
+    this.isPaused = false;
+    this.isPuzzleOpen = false;
+    this.isBriefingOpen = false;
+    this.sound.stopEmergencyTheme();
+    this.exitPointerLockSafe();
+
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('worldMarker').style.display = 'none';
+    document.getElementById('pauseMenu').classList.add('hidden');
+    document.getElementById('completeScreen').classList.add('hidden');
+    document.getElementById('puzzleOverlay').classList.add('hidden');
+    document.getElementById('briefingOverlay').classList.add('hidden');
+    document.getElementById('mainMenu').classList.remove('hidden');
+    this.refreshMainMenuUI();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.frontlineGame = new FrontlineGame();
+});
+</script>
+</body>
 </html>
