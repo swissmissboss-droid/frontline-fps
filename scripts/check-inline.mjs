@@ -11,9 +11,9 @@ for (const [, attributes, source] of scriptTags) {
 
   checked += 1;
   try {
-    new Script(source, { filename: \`index.html:inline-script-\${checked}.js\` });
+    new Script(source, { filename: "index.html:inline-script-" + checked + ".js" });
   } catch (error) {
-    console.error(\`Inline script \${checked} in index.html failed syntax validation.\`);
+    console.error("Inline script " + checked + " in index.html failed syntax validation.");
     throw error;
   }
 }
@@ -22,4 +22,4 @@ if (checked === 0) {
   throw new Error("No inline JavaScript was found in index.html.");
 }
 
-console.log(\`Syntax checked \${checked} inline JavaScript block(s) in index.html.\`);
+console.log("Syntax checked " + checked + " inline JavaScript block(s) in index.html.");
