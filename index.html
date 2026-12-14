@@ -618,20 +618,27 @@
             id: 'main-river',
             axis: 'x',
             center: function (x) {
-              return 9.3 + Math.sin(x * 0.018) * 4.6 + Math.sin(x * 0.047 + 1.2) * 1.0;
+              const d = x - 103.0;
+              return 13.6
+                + Math.sin(d * 0.034) * 5.8
+                + (Math.sin(d * 0.091 + 1.1) - Math.sin(1.1)) * 1.55
+                + Math.sin(d * 0.17) * 0.42;
             },
             width: function (x) {
-              return 1.34 + Math.sin(x * 0.035 + 0.4) * 0.18;
+              return 1.12 + Math.sin(x * 0.041 + 0.4) * 0.23 + Math.sin(x * 0.12) * 0.08;
             }
           },
           {
             id: 'tributary',
             axis: 'z',
             center: function (z) {
-              return -12.8 + Math.sin(z * 0.022 + 0.7) * 3.5 + Math.sin(z * 0.053) * 0.85;
+              const d = z + 12.8;
+              return -12.8 + Math.sin(d * 0.039 + 0.7) * 4.6
+                + (Math.sin(d * 0.105) - Math.sin(0)) * 1.05
+                + Math.sin(d * 0.18 + 0.6) * 0.38;
             },
             width: function (z) {
-              return 0.94 + Math.sin(z * 0.04 + 0.8) * 0.14;
+              return 0.82 + Math.sin(z * 0.046 + 0.8) * 0.17 + Math.sin(z * 0.13) * 0.06;
             }
           }
         ];
@@ -665,7 +672,7 @@
             const center = river.center(along);
             const distance = river.axis === 'x' ? Math.abs(z - center) : Math.abs(x - center);
             const halfWidth = river.width(along);
-            const outerBank = halfWidth + 1.05;
+            const outerBank = halfWidth + 0.62;
             if (distance >= outerBank) continue;
 
             const across = Math.min(1.25, distance / halfWidth);
@@ -934,28 +941,42 @@
           const startX = chunkX * CHUNK_SIZE;
           const startZ = chunkZ * CHUNK_SIZE;
           const alongStart = river.axis === 'x' ? startX : startZ;
-          const alongSegments = 32;
-          const acrossSegments = isBed ? 8 : 4;
+          const alongSegments = 40;
+          const acrossSegments = isBed ? 10 : 6;
           const acrossScale = isBed ? 1.16 : 1.0;
           const positions = [];
+          const normals = [];
           const uvs = [];
           const indices = [];
 
-          for (let i = 0; i <= alongSegments; i++) {
-            const along = alongStart + CHUNK_SIZE * i / alongSegments;
+          function riverPoint(along, t) {
             const center = river.center(along);
             const halfWidth = river.width(along);
+            const lateral = t * halfWidth * acrossScale;
+            const worldX = river.axis === 'x' ? along : center + lateral;
+            const worldZ = river.axis === 'x' ? center + lateral : along;
             const surfaceY = riverSurfaceHeight(river, along);
+            const y = isBed
+              ? surfaceY - 0.255 + 0.12 * t * t
+              : surfaceY + 0.004 + 0.0012 * Math.sin(along * 0.9 + t * 2.2);
+            return new BABYLON.Vector3(worldX, y, worldZ);
+          }
+
+          for (let i = 0; i <= alongSegments; i++) {
+            const along = alongStart + CHUNK_SIZE * i / alongSegments;
             for (let j = 0; j <= acrossSegments; j++) {
               const t = (j / acrossSegments) * 2 - 1;
-              const lateral = t * halfWidth * acrossScale;
-              const worldX = river.axis === 'x' ? along : center + lateral;
-              const worldZ = river.axis === 'x' ? center + lateral : along;
-              const y = isBed
-                ? surfaceY - 0.255 + 0.12 * t * t
-                : surfaceY + 0.004 + 0.0012 * Math.sin(along * 0.9 + t * 2.2);
-              positions.push(worldX - (startX + 0.5), y, worldZ - (startZ + 0.5));
+              const point = riverPoint(along, t);
+              positions.push(point.x - (startX + 0.5), point.y, point.z - (startZ + 0.5));
               uvs.push(along * 0.24, (t + 1) * 0.9);
+
+              // Analytic normals keep shading identical where streamed chunks meet.
+              const alongTangent = riverPoint(along + 0.025, t).subtract(riverPoint(along - 0.025, t));
+              const acrossTangent = riverPoint(along, t + 0.01).subtract(riverPoint(along, t - 0.01));
+              let normal = BABYLON.Vector3.Cross(alongTangent, acrossTangent);
+              if (normal.y < 0) normal.scaleInPlace(-1);
+              normal.normalize();
+              normals.push(normal.x, normal.y, normal.z);
             }
           }
 
@@ -991,8 +1012,6 @@
             scene
           );
           const data = new BABYLON.VertexData();
-          const normals = [];
-          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
           data.positions = positions;
           data.indices = indices;
           data.normals = normals;
@@ -1124,7 +1143,7 @@
                   const c = a + row;
                   const d = c + 1;
                   if (riverInfo && riverInfo.distance <= riverInfo.halfWidth * 1.16) continue;
-                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth + 0.92) {
+                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth + 0.52) {
                     bankIndices.push(a, c, b, b, c, d);
                   } else {
                     topIndices.push(a, c, b, b, c, d);
@@ -1160,7 +1179,7 @@
                   // Keep water and its muddy banks free of full-height grass.
                   if (isInsidePuddle(worldX, worldZ, 0.105)) continue;
                   const riverInfo = isRiverChunk ? riverInfoAtWorld(worldX, worldZ) : null;
-                  if (riverInfo && riverInfo.distance < riverInfo.halfWidth + 0.92) continue;
+                  if (riverInfo && riverInfo.distance < riverInfo.halfWidth + 0.52) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
