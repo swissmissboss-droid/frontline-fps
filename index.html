@@ -528,16 +528,20 @@
           new BABYLON.Vector2(384, 384)
         );
         puddleWaterMaterial.bumpTexture = makeWaterNormalTexture();
-        puddleWaterMaterial.windForce = 0.22;
-        puddleWaterMaterial.waveHeight = 0.025;
-        puddleWaterMaterial.bumpHeight = 0.16;
+        // A shallow puddle should reveal its muddy, stony bottom instead of
+        // reading as an opaque dark-green pond.
+        puddleWaterMaterial.alpha = 0.72;
+        puddleWaterMaterial.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
+        puddleWaterMaterial.windForce = 0.10;
+        puddleWaterMaterial.waveHeight = 0.012;
+        puddleWaterMaterial.bumpHeight = 0.075;
         puddleWaterMaterial.windDirection = new BABYLON.Vector2(0.34, 0.19);
-        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.035, 0.115, 0.105);
-        puddleWaterMaterial.colorBlendFactor = 0.16;
-        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.075, 0.13, 0.13);
-        puddleWaterMaterial.colorBlendFactor2 = 0.12;
-        puddleWaterMaterial.waveLength = 0.22;
-        puddleWaterMaterial.waveSpeed = 0.24;
+        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.16, 0.27, 0.29);
+        puddleWaterMaterial.colorBlendFactor = 0.075;
+        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.20, 0.30, 0.31);
+        puddleWaterMaterial.colorBlendFactor2 = 0.08;
+        puddleWaterMaterial.waveLength = 0.34;
+        puddleWaterMaterial.waveSpeed = 0.13;
         puddleWaterMaterial.bumpSuperimpose = true;
         puddleWaterMaterial.bumpAffectsReflection = true;
         puddleWaterMaterial.fresnelSeparate = true;
@@ -665,6 +669,125 @@
             state = (state * 1664525 + 1013904223) >>> 0;
             return state / 4294967296;
           };
+        }
+
+        function makePuddleBedTexture() {
+          const size = 512;
+          const texture = new BABYLON.DynamicTexture('mud-and-pebbles-under-puddle', { width: size, height: size }, scene, false);
+          const ctx = texture.getContext();
+          ctx.fillStyle = '#594d3a';
+          ctx.fillRect(0, 0, size, size);
+          let state = 418731;
+          function random() {
+            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+            return state / 4294967296;
+          }
+
+          // Uneven silt and muddy sediment.
+          for (let i = 0; i < 7200; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const radius = 0.4 + random() * 3.2;
+            const shade = Math.floor(48 + random() * 54);
+            ctx.fillStyle = 'rgba(' + (shade + 18) + ',' + (shade + 9) + ',' + (shade - 5) + ',' + (0.10 + random() * 0.22) + ')';
+            ctx.beginPath();
+            ctx.ellipse(x, y, radius * (0.7 + random() * 0.8), radius * (0.55 + random() * 0.8), random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Small embedded stones with a soft shadow and a lighter upper edge.
+          for (let i = 0; i < 185; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const radius = 2.0 + random() * 8.0;
+            const stone = Math.floor(82 + random() * 75);
+            ctx.fillStyle = 'rgba(25,22,17,0.30)';
+            ctx.beginPath();
+            ctx.ellipse(x + 1.5, y + 2, radius * 1.18, radius * 0.78, random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgb(' + stone + ',' + (stone - 5) + ',' + (stone - 13) + ')';
+            ctx.beginPath();
+            ctx.ellipse(x, y, radius, radius * (0.54 + random() * 0.35), random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(224,211,184,0.20)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          // Fine grit catches light between the larger pebbles.
+          for (let i = 0; i < 18000; i++) {
+            const x = random() * size;
+            const y = random() * size;
+            const v = Math.floor(95 + random() * 105);
+            ctx.fillStyle = 'rgba(' + v + ',' + (v - 8) + ',' + (v - 19) + ',' + (0.12 + random() * 0.25) + ')';
+            ctx.fillRect(x, y, 1 + random() * 1.4, 1 + random() * 1.4);
+          }
+
+          texture.update(false);
+          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+          return texture;
+        }
+
+        const puddleBedMat = new BABYLON.PBRMaterial('wet-mud-and-pebble-bed', scene);
+        puddleBedMat.albedoTexture = makePuddleBedTexture();
+        puddleBedMat.albedoColor = new BABYLON.Color3(0.82, 0.79, 0.70);
+        puddleBedMat.roughness = 0.94;
+        puddleBedMat.metallic = 0;
+        puddleBedMat.backFaceCulling = false;
+
+        function createPuddleBedMesh() {
+          const positions = [0, heightAtWorld(PUDDLE.x, PUDDLE.z) + 0.004, 0];
+          const uvs = [0.5, 0.5];
+          const indices = [];
+          const segments = 80;
+          const ringRadii = [0.12, 0.25, 0.39, 0.53, 0.67, 0.81, 0.92, 1.0, 1.035];
+          let previousStart = 0;
+          for (let ring = 0; ring < ringRadii.length; ring++) {
+            const radius = ringRadii[ring];
+            const ringStart = positions.length / 3;
+            for (let i = 0; i < segments; i++) {
+              const angle = (i / segments) * Math.PI * 2;
+              const edge = puddleEdgeFactor(angle);
+              const localX = Math.cos(angle) * PUDDLE.radiusX * radius * edge;
+              const localZ = Math.sin(angle) * PUDDLE.radiusZ * radius * edge;
+              const worldX = PUDDLE.x + localX;
+              const worldZ = PUDDLE.z + localZ;
+              positions.push(localX, heightAtWorld(worldX, worldZ) + 0.004, localZ);
+              uvs.push(localX * 0.72 + 0.5, localZ * 0.72 + 0.5);
+            }
+            if (ring === 0) {
+              for (let i = 0; i < segments; i++) {
+                const next = (i + 1) % segments;
+                indices.push(0, ringStart + next, ringStart + i);
+              }
+            } else {
+              for (let i = 0; i < segments; i++) {
+                const next = (i + 1) % segments;
+                const a = previousStart + i;
+                const b = previousStart + next;
+                const d = ringStart + next;
+                const e = ringStart + i;
+                indices.push(a, b, e, b, d, e);
+              }
+            }
+            previousStart = ringStart;
+          }
+
+          const mesh = new BABYLON.Mesh('muddy-pebbled-puddle-bottom', scene);
+          const data = new BABYLON.VertexData();
+          const normals = [];
+          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+          data.positions = positions;
+          data.indices = indices;
+          data.normals = normals;
+          data.uvs = uvs;
+          data.applyToMesh(mesh, false);
+          mesh.position.set(PUDDLE.x, 0, PUDDLE.z);
+          mesh.material = puddleBedMat;
+          mesh.isPickable = false;
+          mesh.metadata = { feature: 'puddle-bed-no-grass' };
+          return mesh;
         }
 
         function createPuddleMesh() {
@@ -842,7 +965,8 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  if (isInsidePuddle(worldX, worldZ, 0.045)) continue;
+                  // Keep the entire water footprint free of full-height grass.
+                  if (isInsidePuddle(worldX, worldZ, 0.105)) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -887,10 +1011,14 @@
           const puddle = chunkX === puddleChunkX && chunkZ === puddleChunkZ
             ? createPuddleMesh()
             : null;
-          chunks.set(key, { terrain, ground, grass, puddle, chunkX, chunkZ });
+          const puddleBed = chunkX === puddleChunkX && chunkZ === puddleChunkZ
+            ? createPuddleBedMesh()
+            : null;
+          chunks.set(key, { terrain, ground, grass, puddle, puddleBed, chunkX, chunkZ });
           addChunkToWaterReflection(terrain, chunkX, chunkZ);
           addChunkToWaterReflection(ground, chunkX, chunkZ);
           addChunkToWaterReflection(grass, chunkX, chunkZ);
+          if (puddleBed) addChunkToWaterReflection(puddleBed, chunkX, chunkZ);
         }
 
         function disposeChunk(key) {
@@ -899,10 +1027,12 @@
           puddleWaterMaterial.removeFromRenderList(chunk.terrain);
           puddleWaterMaterial.removeFromRenderList(chunk.ground);
           puddleWaterMaterial.removeFromRenderList(chunk.grass);
+          if (chunk.puddleBed) puddleWaterMaterial.removeFromRenderList(chunk.puddleBed);
           chunk.terrain.dispose();
           chunk.ground.dispose();
           chunk.grass.dispose();
           if (chunk.puddle) chunk.puddle.dispose();
+          if (chunk.puddleBed) chunk.puddleBed.dispose();
           chunks.delete(key);
         }
 
