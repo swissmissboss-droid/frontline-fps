@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>The Grasslands — Infinite World</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
-  <script src="https://cdn.babylonjs.com/materialsLibrary/babylonjs.materials.min.js"></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -141,6 +140,80 @@
         camera.keysRight = [];
         camera.speed = 0;
         camera.inertia = 0;
+        // First-person cosmetic prop: a fictional, non-functional rifle silhouette.
+        // It is permanently attached to the camera and has no firing mechanics.
+        const rifleViewModel = new BABYLON.TransformNode('cosmetic-rifle-viewmodel', scene);
+        rifleViewModel.parent = camera;
+        rifleViewModel.position.set(0.40, -0.34, 0.92);
+        rifleViewModel.rotation.set(-0.035, -0.035, 0.02);
+        rifleViewModel.setEnabled(false);
+
+        const rifleBodyMat = new BABYLON.PBRMaterial('rifle-matte-polymer', scene);
+        rifleBodyMat.albedoColor = new BABYLON.Color3(0.075, 0.085, 0.078);
+        rifleBodyMat.metallic = 0.18;
+        rifleBodyMat.roughness = 0.62;
+
+        const rifleMetalMat = new BABYLON.PBRMaterial('rifle-dark-metal', scene);
+        rifleMetalMat.albedoColor = new BABYLON.Color3(0.12, 0.14, 0.14);
+        rifleMetalMat.metallic = 0.58;
+        rifleMetalMat.roughness = 0.42;
+
+        const gloveMat = new BABYLON.PBRMaterial('dark-glove-material', scene);
+        gloveMat.albedoColor = new BABYLON.Color3(0.12, 0.15, 0.13);
+        gloveMat.metallic = 0;
+        gloveMat.roughness = 0.92;
+
+        function rifleBox(name, size, position, material, rotation) {
+          const mesh = BABYLON.MeshBuilder.CreateBox(name, {
+            width: size[0], height: size[1], depth: size[2]
+          }, scene);
+          mesh.parent = rifleViewModel;
+          mesh.position.set(position[0], position[1], position[2]);
+          if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+          mesh.material = material;
+          mesh.isPickable = false;
+          return mesh;
+        }
+
+        function rifleTube(name, diameter, length, position, material) {
+          const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {
+            diameter: diameter, height: length, tessellation: 16
+          }, scene);
+          mesh.parent = rifleViewModel;
+          mesh.position.set(position[0], position[1], position[2]);
+          mesh.rotation.x = Math.PI / 2;
+          mesh.material = material;
+          mesh.isPickable = false;
+          return mesh;
+        }
+
+        // Stock, main body, fore-end, barrel and simple top profile form one
+        // coherent visual prop; the shapes are cosmetic and do not articulate.
+        rifleBox('rifle-stock', [0.13, 0.14, 0.34], [0, -0.015, -0.34], rifleBodyMat, [0, 0, 0]);
+        rifleBox('rifle-receiver', [0.16, 0.16, 0.36], [0, 0, 0.02], rifleMetalMat, [0, 0, 0]);
+        rifleBox('rifle-fore-end', [0.13, 0.12, 0.39], [0, -0.008, 0.39], rifleBodyMat, [0, 0, 0]);
+        rifleTube('rifle-barrel', 0.034, 0.48, [0, 0.015, 0.80], rifleMetalMat);
+        rifleTube('rifle-muzzle-collar', 0.052, 0.055, [0, 0.015, 1.055], rifleBodyMat);
+        rifleBox('rifle-top-profile', [0.075, 0.035, 0.32], [0, 0.105, 0.16], rifleMetalMat, [0, 0, 0]);
+        rifleBox('rifle-rear-profile', [0.055, 0.055, 0.07], [0, 0.15, -0.035], rifleBodyMat, [0, 0, 0]);
+        rifleBox('rifle-front-profile', [0.05, 0.075, 0.055], [0, 0.13, 0.70], rifleBodyMat, [0, 0, 0]);
+        rifleBox('rifle-grip', [0.105, 0.22, 0.13], [0.035, -0.17, 0.015], rifleBodyMat, [-0.16, 0, -0.07]);
+
+        // Simplified gloved hands make the prop sit naturally in the first-person view.
+        const supportHand = BABYLON.MeshBuilder.CreateSphere('left-support-glove', { segments: 12, diameter: 1 }, scene);
+        supportHand.parent = rifleViewModel;
+        supportHand.position.set(-0.025, -0.105, 0.43);
+        supportHand.scaling.set(0.105, 0.075, 0.14);
+        supportHand.material = gloveMat;
+        supportHand.isPickable = false;
+
+        const gripHand = BABYLON.MeshBuilder.CreateSphere('right-grip-glove', { segments: 12, diameter: 1 }, scene);
+        gripHand.parent = rifleViewModel;
+        gripHand.position.set(0.07, -0.205, 0.025);
+        gripHand.scaling.set(0.085, 0.095, 0.12);
+        gripHand.material = gloveMat;
+        gripHand.isPickable = false;
+
 
         const skyLight = new BABYLON.HemisphericLight('sky-fill', new BABYLON.Vector3(0.15, 1, 0.12), scene);
         skyLight.intensity = 0.88;
@@ -478,93 +551,6 @@
         grassTopMat.specularPower = 10;
         grassTopMat.backFaceCulling = false;
 
-        function makeWaterNormalTexture() {
-          const size = 256;
-          const texture = new BABYLON.DynamicTexture('puddle-ripple-normal-map', { width: size, height: size }, scene, false);
-          const ctx = texture.getContext();
-          const pixels = ctx.createImageData(size, size);
-          const tau = Math.PI * 2;
-          function wave(u, v) {
-            return Math.sin(tau * (u * 4 + 0.34 * Math.sin(tau * v * 2)))
-              * 0.38
-              + Math.cos(tau * (v * 5 - 0.22 * Math.sin(tau * u * 3))) * 0.29
-              + Math.sin(tau * (u * 7 + v * 6)) * 0.12
-              + Math.cos(tau * (u * 2 - v * 3)) * 0.21;
-          }
-          const step = 1 / size;
-          for (let y = 0; y < size; y++) {
-            for (let x = 0; x < size; x++) {
-              const u = x / size;
-              const v = y / size;
-              const dx = (wave(u + step, v) - wave(u - step, v)) / (2 * step);
-              const dy = (wave(u, v + step) - wave(u, v - step)) / (2 * step);
-              let nx = -dx * 0.012;
-              let ny = -dy * 0.012;
-              let nz = 1;
-              const length = Math.hypot(nx, ny, nz);
-              nx /= length; ny /= length; nz /= length;
-              const index = (y * size + x) * 4;
-              pixels.data[index] = Math.round((nx * 0.5 + 0.5) * 255);
-              pixels.data[index + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-              pixels.data[index + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-              pixels.data[index + 3] = 255;
-            }
-          }
-          ctx.putImageData(pixels, 0, 0);
-          texture.update(false);
-          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
-          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-          texture.uScale = 2.2;
-          texture.vScale = 1.7;
-          return texture;
-        }
-
-        if (!BABYLON.WaterMaterial) {
-          throw new Error('The Babylon.js water material did not load. Reload the page and try again.');
-        }
-        const puddleWaterMaterial = new BABYLON.WaterMaterial(
-          'ultra-realistic-puddle-water',
-          scene,
-          new BABYLON.Vector2(384, 384)
-        );
-        puddleWaterMaterial.bumpTexture = makeWaterNormalTexture();
-        // A shallow puddle should reveal its muddy, stony bottom instead of
-        // reading as an opaque dark-green pond.
-        puddleWaterMaterial.alpha = 0.42;
-        puddleWaterMaterial.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
-        puddleWaterMaterial.windForce = 0.065;
-        puddleWaterMaterial.waveHeight = 0.008;
-        puddleWaterMaterial.bumpHeight = 0.055;
-        puddleWaterMaterial.windDirection = new BABYLON.Vector2(0.34, 0.19);
-        puddleWaterMaterial.waterColor = new BABYLON.Color3(0.12, 0.23, 0.23);
-        puddleWaterMaterial.colorBlendFactor = 0.035;
-        puddleWaterMaterial.waterColor2 = new BABYLON.Color3(0.16, 0.25, 0.25);
-        puddleWaterMaterial.colorBlendFactor2 = 0.04;
-        puddleWaterMaterial.waveLength = 0.48;
-        puddleWaterMaterial.waveSpeed = 0.10;
-        puddleWaterMaterial.bumpSuperimpose = true;
-        puddleWaterMaterial.bumpAffectsReflection = true;
-        puddleWaterMaterial.fresnelSeparate = true;
-        puddleWaterMaterial.backFaceCulling = false;
-        puddleWaterMaterial.addToRenderList(skybox);
-
-        // Use a dedicated transparent material for long river strips. The
-        // reflection-heavy pond material created visible repeating bands.
-        const riverWaterMat = new BABYLON.PBRMaterial('clear-river-water', scene);
-        riverWaterMat.albedoColor = new BABYLON.Color3(0.48, 0.66, 0.67);
-        const riverFlowNormal = makeWaterNormalTexture();
-        riverFlowNormal.uScale = 3.7;
-        riverFlowNormal.vScale = 0.65;
-        riverWaterMat.bumpTexture = riverFlowNormal;
-        riverWaterMat.bumpHeight = 0.018;
-        riverWaterMat.roughness = 0.24;
-        riverWaterMat.metallic = 0;
-        riverWaterMat.alpha = 0.48;
-        riverWaterMat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
-        riverWaterMat.backFaceCulling = false;
-        riverWaterMat.useAlphaFromAlbedoTexture = false;
-        riverWaterMat.emissiveColor = new BABYLON.Color3(0.012, 0.025, 0.03);
-
         const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
         grassMat.roughness = 0.96;
@@ -596,151 +582,13 @@
           const bottom = c + (d - c) * fx;
           return top + (bottom - top) * fz;
         }
-        const PUDDLE = {
-          x: 0.5,
-          z: 5.15,
-          radiusX: 1.95,
-          radiusZ: 1.28
-        };
-
         function rawGridHeight(x, z) {
           return smoothNoise(x * 0.052, z * 0.052) * 2.35
             + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
             + smoothNoise(x * 0.34 - 7.4, z * 0.34 + 11.8) * 0.16;
         }
-        function rawHeightAtWorld(x, z) {
-          const gx = Math.floor(x);
-          const gz = Math.floor(z);
-          const u = x - gx;
-          const v = z - gz;
-          const h00 = rawGridHeight(gx, gz);
-          const h10 = rawGridHeight(gx + 1, gz);
-          const h01 = rawGridHeight(gx, gz + 1);
-          const h11 = rawGridHeight(gx + 1, gz + 1);
-          const back = h00 * (1 - u) + h10 * u;
-          const front = h01 * (1 - u) + h11 * u;
-          return back * (1 - v) + front * v;
-        }
-        PUDDLE.level = rawHeightAtWorld(PUDDLE.x, PUDDLE.z) - 0.015;
-
-        function smoothStep(edge0, edge1, value) {
-          const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-          return t * t * (3 - 2 * t);
-        }
-        // Two deterministic, winding rivers: one broad main river and a
-        // narrower tributary. Their centre-lines are functions of world
-        // coordinates, so they continue seamlessly into unloaded chunks.
-        const RIVERS = [
-          {
-            id: 'main-river',
-            axis: 'x',
-            center: function (x) {
-              // Anchor the strong meander through the location in the screenshot.
-              const d = x - 103.0;
-              return 13.6
-                + Math.sin(d * 0.075) * 7.2
-                + (Math.sin(d * 0.19 + 0.7) - Math.sin(0.7)) * 2.3;
-            },
-            width: function (x) {
-              return 1.18 + Math.sin(x * 0.041 + 0.4) * 0.27 + Math.sin(x * 0.12) * 0.10;
-            }
-          },
-          {
-            id: 'tributary',
-            axis: 'z',
-            center: function (z) {
-              const d = z + 12.8;
-              return -12.8
-                + Math.sin(d * 0.069 + 0.35) * 5.2
-                + (Math.sin(d * 0.16 + 1.2) - Math.sin(1.2)) * 1.8;
-            },
-            width: function (z) {
-              return 0.88 + Math.sin(z * 0.046 + 0.8) * 0.19 + Math.sin(z * 0.13) * 0.07;
-            }
-          }
-        ];
-
-        function riverSurfaceHeight(river, along) {
-          const cross = river.center(along);
-          const worldX = river.axis === 'x' ? along : cross;
-          const worldZ = river.axis === 'x' ? cross : along;
-          return rawHeightAtWorld(worldX, worldZ) - 0.13;
-        }
-
-        function riverInfoAtWorld(x, z) {
-          let best = null;
-          for (const river of RIVERS) {
-            const along = river.axis === 'x' ? x : z;
-            const center = river.center(along);
-            const distance = river.axis === 'x' ? Math.abs(z - center) : Math.abs(x - center);
-            const halfWidth = river.width(along);
-            const score = distance / halfWidth;
-            if (!best || score < best.score) {
-              best = { river, along, center, distance, halfWidth, score };
-            }
-          }
-          return best;
-        }
-
-        function riverChannelHeight(x, z, rawHeight) {
-          let result = rawHeight;
-          for (const river of RIVERS) {
-            const along = river.axis === 'x' ? x : z;
-            const center = river.center(along);
-            const distance = river.axis === 'x' ? Math.abs(z - center) : Math.abs(x - center);
-            const halfWidth = river.width(along);
-            const outerBank = halfWidth + 0.62;
-            if (distance >= outerBank) continue;
-
-            const across = Math.min(1.25, distance / halfWidth);
-            const riverBed = riverSurfaceHeight(river, along) - 0.255 + 0.12 * across * across;
-            const channelBlend = 1 - smoothStep(halfWidth * 0.88, outerBank, distance);
-            const carved = rawHeight * (1 - channelBlend) + riverBed * channelBlend;
-            result = Math.min(result, carved);
-          }
-          return result;
-        }
-
-        function riverTouchesChunk(river, chunkX, chunkZ) {
-          const startX = chunkX * CHUNK_SIZE;
-          const startZ = chunkZ * CHUNK_SIZE;
-          const samples = 24;
-          for (let i = 0; i <= samples; i++) {
-            const along = (river.axis === 'x' ? startX : startZ) + CHUNK_SIZE * i / samples;
-            const center = river.center(along);
-            const reach = river.width(along) + 1.2;
-            if (river.axis === 'x') {
-              if (center + reach >= startZ && center - reach <= startZ + CHUNK_SIZE) return true;
-            } else {
-              if (center + reach >= startX && center - reach <= startX + CHUNK_SIZE) return true;
-            }
-          }
-          return false;
-        }
-
-        function puddleEdgeFactor(angle) {
-          return 1
-            + 0.034 * Math.sin(angle * 3 + 0.45)
-            + 0.022 * Math.cos(angle * 7 - 0.8)
-            + 0.014 * Math.sin(angle * 11 + 1.1);
-        }
-        function isInsidePuddle(x, z, extraMargin) {
-          const px = (x - PUDDLE.x) / PUDDLE.radiusX;
-          const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
-          const distance = Math.hypot(px, pz);
-          const angle = Math.atan2(pz, px);
-          return distance < puddleEdgeFactor(angle) + (extraMargin || 0);
-        }
-
         function gridHeight(x, z) {
-          const raw = rawGridHeight(x, z);
-          const riverCarved = riverChannelHeight(x, z, raw);
-          const px = (x - PUDDLE.x) / PUDDLE.radiusX;
-          const pz = (z - PUDDLE.z) / PUDDLE.radiusZ;
-          const distance = Math.hypot(px, pz);
-          const basinBlend = 1 - smoothStep(0.88, 1.45, distance);
-          const basinFloor = PUDDLE.level - 0.105 + 0.095 * distance * distance;
-          return riverCarved * (1 - basinBlend) + basinFloor * basinBlend;
+          return rawGridHeight(x, z);
         }
         function heightAtWorld(x, z) {
           const gx = Math.floor(x);
@@ -780,288 +628,6 @@
           };
         }
 
-        function makePuddleBedTexture() {
-          const size = 512;
-          const texture = new BABYLON.DynamicTexture('mud-and-pebbles-under-puddle', { width: size, height: size }, scene, false);
-          const ctx = texture.getContext();
-          ctx.fillStyle = '#594d3a';
-          ctx.fillRect(0, 0, size, size);
-          let state = 418731;
-          function random() {
-            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-            return state / 4294967296;
-          }
-
-          // Uneven silt and muddy sediment.
-          for (let i = 0; i < 7200; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            const radius = 0.4 + random() * 3.2;
-            const shade = Math.floor(48 + random() * 54);
-            ctx.fillStyle = 'rgba(' + (shade + 18) + ',' + (shade + 9) + ',' + (shade - 5) + ',' + (0.10 + random() * 0.22) + ')';
-            ctx.beginPath();
-            ctx.ellipse(x, y, radius * (0.7 + random() * 0.8), radius * (0.55 + random() * 0.8), random() * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Small embedded stones with a soft shadow and a lighter upper edge.
-          for (let i = 0; i < 185; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            const radius = 2.0 + random() * 8.0;
-            const stone = Math.floor(82 + random() * 75);
-            ctx.fillStyle = 'rgba(25,22,17,0.30)';
-            ctx.beginPath();
-            ctx.ellipse(x + 1.5, y + 2, radius * 1.18, radius * 0.78, random() * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgb(' + stone + ',' + (stone - 5) + ',' + (stone - 13) + ')';
-            ctx.beginPath();
-            ctx.ellipse(x, y, radius, radius * (0.54 + random() * 0.35), random() * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(224,211,184,0.20)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
-
-          // Fine grit catches light between the larger pebbles.
-          for (let i = 0; i < 18000; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            const v = Math.floor(95 + random() * 105);
-            ctx.fillStyle = 'rgba(' + v + ',' + (v - 8) + ',' + (v - 19) + ',' + (0.12 + random() * 0.25) + ')';
-            ctx.fillRect(x, y, 1 + random() * 1.4, 1 + random() * 1.4);
-          }
-
-          texture.update(false);
-          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
-          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-          return texture;
-        }
-
-        const puddleBedMat = new BABYLON.PBRMaterial('wet-mud-and-pebble-bed', scene);
-        puddleBedMat.albedoTexture = makePuddleBedTexture();
-        puddleBedMat.albedoColor = new BABYLON.Color3(0.82, 0.79, 0.70);
-        puddleBedMat.roughness = 0.94;
-        puddleBedMat.metallic = 0;
-        puddleBedMat.backFaceCulling = false;
-
-        function createPuddleBedMesh() {
-          const positions = [0, heightAtWorld(PUDDLE.x, PUDDLE.z) + 0.004, 0];
-          const uvs = [0.5, 0.5];
-          const indices = [];
-          const segments = 80;
-          const ringRadii = [0.12, 0.25, 0.39, 0.53, 0.67, 0.81, 0.92, 1.0, 1.035];
-          let previousStart = 0;
-          for (let ring = 0; ring < ringRadii.length; ring++) {
-            const radius = ringRadii[ring];
-            const ringStart = positions.length / 3;
-            for (let i = 0; i < segments; i++) {
-              const angle = (i / segments) * Math.PI * 2;
-              const edge = puddleEdgeFactor(angle);
-              const localX = Math.cos(angle) * PUDDLE.radiusX * radius * edge;
-              const localZ = Math.sin(angle) * PUDDLE.radiusZ * radius * edge;
-              const worldX = PUDDLE.x + localX;
-              const worldZ = PUDDLE.z + localZ;
-              positions.push(localX, heightAtWorld(worldX, worldZ) + 0.004, localZ);
-              uvs.push(localX * 0.72 + 0.5, localZ * 0.72 + 0.5);
-            }
-            if (ring === 0) {
-              for (let i = 0; i < segments; i++) {
-                const next = (i + 1) % segments;
-                indices.push(0, ringStart + next, ringStart + i);
-              }
-            } else {
-              for (let i = 0; i < segments; i++) {
-                const next = (i + 1) % segments;
-                const a = previousStart + i;
-                const b = previousStart + next;
-                const d = ringStart + next;
-                const e = ringStart + i;
-                indices.push(a, b, e, b, d, e);
-              }
-            }
-            previousStart = ringStart;
-          }
-
-          const mesh = new BABYLON.Mesh('muddy-pebbled-puddle-bottom', scene);
-          const data = new BABYLON.VertexData();
-          const normals = [];
-          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
-          data.positions = positions;
-          data.indices = indices;
-          data.normals = normals;
-          data.uvs = uvs;
-          data.applyToMesh(mesh, false);
-          mesh.position.set(PUDDLE.x, 0, PUDDLE.z);
-          mesh.material = puddleBedMat;
-          mesh.isPickable = false;
-          mesh.metadata = { feature: 'puddle-bed-no-grass' };
-          return mesh;
-        }
-
-        function createPuddleMesh() {
-          const positions = [0, 0.0008, 0];
-          const uvs = [0.5, 0.5];
-          const indices = [];
-          const segments = 64;
-          const ringRadii = [0.18, 0.36, 0.54, 0.72, 0.88, 1.0];
-          let previousStart = 0;
-          for (let ring = 0; ring < ringRadii.length; ring++) {
-            const radius = ringRadii[ring];
-            const ringStart = positions.length / 3;
-            for (let i = 0; i < segments; i++) {
-              const angle = (i / segments) * Math.PI * 2;
-              const edge = puddleEdgeFactor(angle);
-              const localX = Math.cos(angle) * PUDDLE.radiusX * radius * edge;
-              const localZ = Math.sin(angle) * PUDDLE.radiusZ * radius * edge;
-              const fineRipple = 0.0007 * Math.sin(angle * 5 + ring * 0.8);
-              positions.push(localX, fineRipple, localZ);
-              uvs.push(0.5 + localX / (PUDDLE.radiusX * 2), 0.5 + localZ / (PUDDLE.radiusZ * 2));
-            }
-            if (ring === 0) {
-              for (let i = 0; i < segments; i++) {
-                const next = (i + 1) % segments;
-                indices.push(0, ringStart + next, ringStart + i);
-              }
-            } else {
-              for (let i = 0; i < segments; i++) {
-                const next = (i + 1) % segments;
-                const a = previousStart + i;
-                const b = previousStart + next;
-                const c = ringStart + i;
-                const d = ringStart + next;
-                indices.push(a, b, c, b, d, c);
-              }
-            }
-            previousStart = ringStart;
-          }
-
-          const mesh = new BABYLON.Mesh('small-natural-water-puddle', scene);
-          const data = new BABYLON.VertexData();
-          const normals = [];
-          BABYLON.VertexData.ComputeNormals(positions, indices, normals);
-          data.positions = positions;
-          data.indices = indices;
-          data.normals = normals;
-          data.uvs = uvs;
-          data.applyToMesh(mesh, false);
-          mesh.position.set(PUDDLE.x, PUDDLE.level + 0.008, PUDDLE.z);
-          mesh.material = puddleWaterMaterial;
-          mesh.isPickable = false;
-          mesh.metadata = { feature: 'single-puddle' };
-          return mesh;
-        }
-
-        function createRiverStripMesh(chunkX, chunkZ, river, isBed) {
-          if (!riverTouchesChunk(river, chunkX, chunkZ)) return null;
-
-          const startX = chunkX * CHUNK_SIZE;
-          const startZ = chunkZ * CHUNK_SIZE;
-          const alongStart = river.axis === 'x' ? startX : startZ;
-          const alongSegments = 40;
-          const acrossSegments = isBed ? 10 : 6;
-          const acrossScale = isBed ? 1.16 : 1.0;
-          const positions = [];
-          const normals = [];
-          const uvs = [];
-          const indices = [];
-
-          function riverPoint(along, t) {
-            const center = river.center(along);
-            const halfWidth = river.width(along);
-            const lateral = t * halfWidth * acrossScale;
-            const worldX = river.axis === 'x' ? along : center + lateral;
-            const worldZ = river.axis === 'x' ? center + lateral : along;
-            const surfaceY = riverSurfaceHeight(river, along);
-            const y = isBed
-              ? surfaceY - 0.255 + 0.12 * t * t
-              : surfaceY + 0.004 + 0.0012 * Math.sin(along * 0.9 + t * 2.2);
-            return new BABYLON.Vector3(worldX, y, worldZ);
-          }
-
-          for (let i = 0; i <= alongSegments; i++) {
-            const along = alongStart + CHUNK_SIZE * i / alongSegments;
-            for (let j = 0; j <= acrossSegments; j++) {
-              const t = (j / acrossSegments) * 2 - 1;
-              const point = riverPoint(along, t);
-              positions.push(point.x - (startX + 0.5), point.y, point.z - (startZ + 0.5));
-              uvs.push(along * 0.24, (t + 1) * 0.9);
-
-              // Analytic normals keep shading identical where streamed chunks meet.
-              const alongTangent = riverPoint(along + 0.025, t).subtract(riverPoint(along - 0.025, t));
-              const acrossTangent = riverPoint(along, t + 0.01).subtract(riverPoint(along, t - 0.01));
-              let normal = BABYLON.Vector3.Cross(alongTangent, acrossTangent);
-              if (normal.y < 0) normal.scaleInPlace(-1);
-              normal.normalize();
-              normals.push(normal.x, normal.y, normal.z);
-            }
-          }
-
-          const row = acrossSegments + 1;
-          for (let i = 0; i < alongSegments; i++) {
-            for (let j = 0; j < acrossSegments; j++) {
-              const midAlong = alongStart + CHUNK_SIZE * (i + 0.5) / alongSegments;
-              const midCenter = river.center(midAlong);
-              const midT = ((j + 0.5) / acrossSegments) * 2 - 1;
-              const midLateral = midT * river.width(midAlong) * acrossScale;
-              const midX = river.axis === 'x' ? midAlong : midCenter + midLateral;
-              const midZ = river.axis === 'x' ? midCenter + midLateral : midAlong;
-              // Assign each water/bed quad to exactly one chunk. Adjacent
-              // chunks share the same edge vertices without overlapping faces.
-              if (Math.floor(midX / CHUNK_SIZE) !== chunkX
-                || Math.floor(midZ / CHUNK_SIZE) !== chunkZ) continue;
-
-              const a = i * row + j;
-              const b = (i + 1) * row + j;
-              const cc = a + 1;
-              const d = b + 1;
-              if (river.axis === 'x') {
-                indices.push(a, cc, b, b, cc, d);
-              } else {
-                indices.push(a, b, cc, b, d, cc);
-              }
-            }
-          }
-
-          if (!indices.length) return null;
-          const mesh = new BABYLON.Mesh(
-            (isBed ? 'river-rock-and-mud-bed-' : 'river-water-') + river.id + '-' + chunkX + '-' + chunkZ,
-            scene
-          );
-          const data = new BABYLON.VertexData();
-          data.positions = positions;
-          data.indices = indices;
-          data.normals = normals;
-          data.uvs = uvs;
-          data.applyToMesh(mesh, false);
-          mesh.position.set(startX + 0.5, 0, startZ + 0.5);
-          mesh.material = isBed ? puddleBedMat : riverWaterMat;
-          mesh.isPickable = false;
-          mesh.receiveShadows = isBed;
-          mesh.metadata = { feature: isBed ? 'riverbed' : 'river-water', river: river.id };
-          return mesh;
-        }
-
-        function createRiverMeshesForChunk(chunkX, chunkZ) {
-          const meshes = [];
-          for (const river of RIVERS) {
-            const bed = createRiverStripMesh(chunkX, chunkZ, river, true);
-            const water = createRiverStripMesh(chunkX, chunkZ, river, false);
-            if (bed) meshes.push(bed);
-            if (water) meshes.push(water);
-          }
-          return meshes;
-        }
-
-        function addChunkToWaterReflection(mesh, chunkX, chunkZ) {
-          const chunkCenterX = chunkX * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-          const chunkCenterZ = chunkZ * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-          const nearPuddle = Math.hypot(chunkCenterX - PUDDLE.x, chunkCenterZ - PUDDLE.z) < 22;
-          const riverInfo = riverInfoAtWorld(chunkCenterX, chunkCenterZ);
-          const nearRiver = riverInfo.distance < 24;
-          if (nearPuddle || nearRiver) puddleWaterMaterial.addToRenderList(mesh);
-        }
-
         function buildChunk(chunkX, chunkZ, detailed) {
           const key = chunkX + ',' + chunkZ;
           if (chunks.has(key)) return;
@@ -1072,17 +638,11 @@
           const sideUVs = [];
           const topPositions = [];
           const topIndices = [];
-          const bankIndices = [];
           const topUVs = [];
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
-          const isPuddleChunk = chunkX === Math.floor(PUDDLE.x / CHUNK_SIZE)
-            && chunkZ === Math.floor(PUDDLE.z / CHUNK_SIZE);
-          const isRiverChunk = RIVERS.some(river => riverTouchesChunk(river, chunkX, chunkZ));
-          // Subdivide river-side terrain so the channel edge and muddy banks
-          // follow the winding shoreline rather than forming square cutouts.
-          const topSegments = isPuddleChunk ? 10 : (isRiverChunk ? 8 : 3);
+          const topSegments = 3;
           const bladeSegments = 3;
 
           function addSide(ax, az, ah, bx, bz, bh, baseY) {
@@ -1149,22 +709,11 @@
               const row = topSegments + 1;
               for (let z = 0; z < topSegments; z++) {
                 for (let x = 0; x < topSegments; x++) {
-                  const centerWorldX = tileX + (x + 0.5) / topSegments;
-                  const centerWorldZ = tileZ + (z + 0.5) / topSegments;
-                  // Remove the grassy surface under water, and use muddy
-                  // gravel on the immediate banks rather than full green turf.
-                  if (isPuddleChunk && isInsidePuddle(centerWorldX, centerWorldZ, -0.045)) continue;
-                  const riverInfo = isRiverChunk ? riverInfoAtWorld(centerWorldX, centerWorldZ) : null;
                   const a = topStart + z * row + x;
                   const b = a + 1;
                   const c = a + row;
                   const d = c + 1;
-                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth * 1.16) continue;
-                  if (riverInfo && riverInfo.distance <= riverInfo.halfWidth + 0.52) {
-                    bankIndices.push(a, c, b, b, c, d);
-                  } else {
-                    topIndices.push(a, c, b, b, c, d);
-                  }
+                  topIndices.push(a, c, b, b, c, d);
                 }
               }
               for (let i = 0; i < topSegments; i++) {
@@ -1193,10 +742,6 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  // Keep water and its muddy banks free of full-height grass.
-                  if (isInsidePuddle(worldX, worldZ, 0.105)) continue;
-                  const riverInfo = isRiverChunk ? riverInfoAtWorld(worldX, worldZ) : null;
-                  if (riverInfo && riverInfo.distance < riverInfo.halfWidth + 0.52) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -1235,42 +780,16 @@
 
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
           const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
-          const bankGround = bankIndices.length
-            ? makeMesh('muddy-rocky-riverbanks-' + key, topPositions, bankIndices, topUVs, null, puddleBedMat, false)
-            : null;
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          const riverMeshes = createRiverMeshesForChunk(chunkX, chunkZ);
-          const puddleChunkX = Math.floor(PUDDLE.x / CHUNK_SIZE);
-          const puddleChunkZ = Math.floor(PUDDLE.z / CHUNK_SIZE);
-          const puddle = chunkX === puddleChunkX && chunkZ === puddleChunkZ
-            ? createPuddleMesh()
-            : null;
-          const puddleBed = chunkX === puddleChunkX && chunkZ === puddleChunkZ
-            ? createPuddleBedMesh()
-            : null;
-          chunks.set(key, { terrain, ground, bankGround, grass, puddle, puddleBed, riverMeshes, chunkX, chunkZ });
-          addChunkToWaterReflection(terrain, chunkX, chunkZ);
-          addChunkToWaterReflection(ground, chunkX, chunkZ);
-          if (bankGround) addChunkToWaterReflection(bankGround, chunkX, chunkZ);
-          // Keep individual grass blades and river/puddle floors out of the
-          // reflection list to avoid dark silhouettes beneath transparent water.
+          chunks.set(key, { terrain, ground, grass, chunkX, chunkZ });
         }
 
         function disposeChunk(key) {
           const chunk = chunks.get(key);
           if (!chunk) return;
-          puddleWaterMaterial.removeFromRenderList(chunk.terrain);
-          puddleWaterMaterial.removeFromRenderList(chunk.ground);
-          puddleWaterMaterial.removeFromRenderList(chunk.grass);
-          if (chunk.bankGround) puddleWaterMaterial.removeFromRenderList(chunk.bankGround);
-          if (chunk.puddleBed) puddleWaterMaterial.removeFromRenderList(chunk.puddleBed);
           chunk.terrain.dispose();
           chunk.ground.dispose();
-          if (chunk.bankGround) chunk.bankGround.dispose();
           chunk.grass.dispose();
-          if (chunk.puddle) chunk.puddle.dispose();
-          if (chunk.puddleBed) chunk.puddleBed.dispose();
-          for (const riverMesh of chunk.riverMeshes) riverMesh.dispose();
           chunks.delete(key);
         }
 
@@ -1360,6 +879,7 @@
         function startGame() {
           started = true;
           paused = false;
+          rifleViewModel.setEnabled(true);
           startScreen.hidden = true;
           pauseScreen.hidden = true;
           if (!isTouch && canvas.requestPointerLock) {
@@ -1369,6 +889,7 @@
         function pauseGame() {
           if (!started) return;
           paused = true;
+          rifleViewModel.setEnabled(false);
           pauseScreen.hidden = false;
           if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         }
@@ -1469,9 +990,6 @@
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
-          // Slowly scroll the fine normal map downstream to suggest a gentle current.
-          riverFlowNormal.uOffset = (riverFlowNormal.uOffset + dt * 0.018) % 1;
-          riverFlowNormal.vOffset = (riverFlowNormal.vOffset + dt * 0.0025) % 1;
           skybox.position.copyFrom(camera.position);
           cloudRoot.position.x = camera.position.x * 0.88;
           cloudRoot.position.z = camera.position.z * 0.88;
