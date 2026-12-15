@@ -150,12 +150,11 @@
         // The arms are visible by default; slot 2 only toggles the prop mesh.
         const firstPersonViewModel = new BABYLON.TransformNode('first-person-viewmodel', scene);
         firstPersonViewModel.parent = camera;
-        // Keep the complete rig close to the camera and at a natural FPS scale.
-        // The source GLB contains very large internal node scales, so its outer
-        // viewmodel scale must stay small; the model's long X axis points forward.
-        firstPersonViewModel.position.set(0.0, -0.36, 0.66);
+        // Place the complete GLB as one first-person viewmodel, below center.
+        // Its local X axis is the weapon's forward axis, so rotate it into camera +Z.
+        firstPersonViewModel.position.set(0.22, -0.40, 0.90);
         firstPersonViewModel.rotation.set(0, -Math.PI / 2, 0);
-        firstPersonViewModel.scaling.setAll(0.035);
+        firstPersonViewModel.scaling.setAll(0.022);
         firstPersonViewModel.setEnabled(false);
 
         let firstPersonAssetContainer = null;
@@ -1044,16 +1043,11 @@
             firstPersonAssetContainer = container;
             container.addAllToScene();
 
-            // Reparent the imported scene root, not an inner RootNode.
-            // Babylon may add a coordinate-conversion root around glTF scenes;
-            // keeping the container root preserves the asset's full transform hierarchy.
-            firstPersonRigRoot = (container.rootNodes && container.rootNodes.length
-              ? container.rootNodes[0]
-              : null) || container.transformNodes.find(function (node) {
-                return node.name === 'RootNode';
-              }) || container.transformNodes.find(function (node) {
-                return !node.parent && node.getChildMeshes;
-              });
+            // Use the asset's authored RootNode. Babylon's container root can
+            // be an extra wrapper; parenting that wrapper made the rig split apart.
+            firstPersonRigRoot = container.transformNodes.find(function (node) {
+              return node.name === 'RootNode';
+            }) || (container.rootNodes && container.rootNodes[0]) || null;
             armsMesh = container.meshes.find(function (mesh) {
               return mesh.name === 'ArmModel';
             }) || container.meshes.find(function (mesh) {
@@ -1075,10 +1069,11 @@
             akmMesh.setEnabled(false);
             setViewMode('hands');
 
-            idleViewAnimation = container.animationGroups.find(function (group) {
-              return /idle/i.test(group.name);
-            }) || null;
-            if (idleViewAnimation) idleViewAnimation.start(true, 1.0);
+            // Keep the imported rig in its authored neutral pose for now.
+            // Its idle clip also animates the shared weapon-root bone and was
+            // contributing to the separated-looking first-person silhouette.
+            idleViewAnimation = null;
+            for (const group of container.animationGroups) group.stop();
           });
 
         Promise.all([treeLoadPromise, firstPersonLoadPromise])
