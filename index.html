@@ -589,8 +589,8 @@
           const bottom = c + (d - c) * fx;
           return top + (bottom - top) * fz;
         }
-        // Large, deterministic forest regions keep trees grouped into actual
-        // biome zones instead of scattering them across the entire map.
+        // Large, deterministic forest regions create distinct biome zones
+        // across the endless map, leaving the surrounding grasslands open.
         function forestBiomeAt(x, z) {
           const broad = smoothNoise(x * 0.0065 + 31.4, z * 0.0065 - 21.3);
           const detail = smoothNoise(x * 0.014 + 17.1, z * 0.014 + 8.4);
