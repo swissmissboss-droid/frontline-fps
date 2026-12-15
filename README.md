@@ -1,4 +1,4 @@
-# Grass Study — 1 × 1 metre patch
+# Grass Study — 1 × 1 meter patch
 
 A standalone Babylon.js close-up preview of a small grass patch.
 
