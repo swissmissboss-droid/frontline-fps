@@ -589,6 +589,13 @@
           const bottom = c + (d - c) * fx;
           return top + (bottom - top) * fz;
         }
+        // Large, deterministic forest regions keep trees grouped into actual
+        // biome zones instead of scattering them across the entire map.
+        function forestBiomeAt(x, z) {
+          const broad = smoothNoise(x * 0.0065 + 31.4, z * 0.0065 - 21.3);
+          const detail = smoothNoise(x * 0.014 + 17.1, z * 0.014 + 8.4);
+          return broad * 0.82 + detail * 0.18 > 0.27;
+        }
         function rawGridHeight(x, z) {
           return smoothNoise(x * 0.052, z * 0.052) * 2.35
             + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
@@ -697,11 +704,13 @@
           const treeInstances = [];
           const treeRandom = makeRandom(seedFor(chunkX * CHUNK_SIZE - 731, chunkZ * CHUNK_SIZE + 947));
           for (let treeTile = 0; treeTile < CHUNK_SIZE * CHUNK_SIZE; treeTile++) {
-            if (treeRandom() > 0.105) continue;
+            // Lower density than before, and only allow placements inside forest biomes.
+            if (treeRandom() > 0.07) continue;
             const tileX = startX + (treeTile % CHUNK_SIZE);
             const tileZ = startZ + Math.floor(treeTile / CHUNK_SIZE);
             const worldX = tileX + 0.16 + treeRandom() * 0.68;
             const worldZ = tileZ + 0.16 + treeRandom() * 0.68;
+            if (!forestBiomeAt(worldX, worldZ)) continue;
             const scaleVariation = 0.82 + treeRandom() * 0.36;
             const modelScale = TREE_MODEL_SCALE * scaleVariation;
 
