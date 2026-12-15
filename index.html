@@ -36,7 +36,8 @@
     #joystick { position: absolute; left: 24px; bottom: 28px; width: 116px; height: 116px; border: 1px solid rgba(245,250,235,.35); border-radius: 50%; background: rgba(13,26,15,.25); pointer-events: auto; touch-action: none; }
     #stickKnob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border: 1px solid rgba(245,250,235,.55); border-radius: 50%; background: rgba(222,238,207,.28); }
     #jumpButton { position: absolute; right: 26px; bottom: 42px; width: 76px; height: 76px; border: 1px solid rgba(245,250,235,.4); border-radius: 50%; background: rgba(13,26,15,.52); color: #f1f6e9; font-weight: 800; font-size: 11px; letter-spacing: .1em; pointer-events: auto; touch-action: none; }
-    #lookHint { position: absolute; right: 22px; bottom: 128px; color: rgba(245,250,235,.7); font-size: 9px; letter-spacing: .12em; text-shadow: 0 1px 3px #132015; }
+    #weaponToggleButton { position: absolute; right: 22px; bottom: 132px; min-width: 118px; border: 1px solid rgba(245,250,235,.4); border-radius: 8px; padding: 10px 12px; background: rgba(13,26,15,.72); color: #f1f6e9; font-weight: 800; font-size: 10px; letter-spacing: .05em; pointer-events: auto; touch-action: manipulation; }
+    #lookHint { position: absolute; right: 22px; bottom: 185px; color: rgba(245,250,235,.7); font-size: 9px; letter-spacing: .12em; text-shadow: 0 1px 3px #132015; }
     #error { display: none; position: fixed; inset: 0; z-index: 30; padding: 25px; align-items: center; justify-content: center; background: #101713; }
     #errorBox { max-width: 620px; border: 1px solid #a45b4d; border-radius: 10px; padding: 24px; background: #1c211c; }
     #errorBox h2 { margin: 0 0 10px; font-size: 18px; }
@@ -70,6 +71,7 @@
   <div id="touchControls">
     <div id="joystick"><div id="stickKnob"></div></div>
     <div id="lookHint">DRAG TO LOOK</div>
+    <button id="weaponToggleButton" type="button">2 · AKM</button>
     <button id="jumpButton" type="button">JUMP</button>
   </div>
 
@@ -84,8 +86,10 @@
         <div><b>MOUSE</b> — Look around</div>
         <div><b>SPACE</b> — Jump</div>
         <div><b>SHIFT</b> — Sprint</div>
+        <div><b>1</b> — Empty hands</div>
+        <div><b>2</b> — Show AKM model</div>
         <div><b>ESC</b> — Pause</div>
-        <div><b>TOUCH</b> — Joystick + drag</div>
+        <div><b>TOUCH</b> — Joystick + drag + selector</div>
       </div>
       <p class="screenNote">The terrain is generated from your position. There is no fixed map boundary.</p>
     </div>
@@ -141,80 +145,38 @@
         camera.keysRight = [];
         camera.speed = 0;
         camera.inertia = 0;
-        // First-person cosmetic prop: a fictional, non-functional rifle silhouette.
-        // It is permanently attached to the camera and has no firing mechanics.
-        const rifleViewModel = new BABYLON.TransformNode('cosmetic-rifle-viewmodel', scene);
-        rifleViewModel.parent = camera;
-        rifleViewModel.position.set(0.40, -0.34, 0.92);
-        rifleViewModel.rotation.set(-0.035, -0.035, 0.02);
-        rifleViewModel.setEnabled(false);
+        // First-person model: the uploaded rig contains two separate meshes:
+        // ArmModel (the arms/hands) and AKM_model (the cosmetic prop).
+        // The arms are visible by default; slot 2 only toggles the prop mesh.
+        const firstPersonViewModel = new BABYLON.TransformNode('first-person-viewmodel', scene);
+        firstPersonViewModel.parent = camera;
+        firstPersonViewModel.position.set(0.026, -0.30, 1.25);
+        firstPersonViewModel.rotation.set(0, -Math.PI / 2, 0);
+        firstPersonViewModel.scaling.setAll(0.055);
+        firstPersonViewModel.setEnabled(false);
 
-        const rifleBodyMat = new BABYLON.PBRMaterial('rifle-matte-polymer', scene);
-        rifleBodyMat.albedoColor = new BABYLON.Color3(0.075, 0.085, 0.078);
-        rifleBodyMat.metallic = 0.18;
-        rifleBodyMat.roughness = 0.62;
+        let firstPersonAssetContainer = null;
+        let firstPersonRigRoot = null;
+        let armsMesh = null;
+        let akmMesh = null;
+        let idleViewAnimation = null;
+        let selectedViewMode = 'hands';
 
-        const rifleMetalMat = new BABYLON.PBRMaterial('rifle-dark-metal', scene);
-        rifleMetalMat.albedoColor = new BABYLON.Color3(0.12, 0.14, 0.14);
-        rifleMetalMat.metallic = 0.58;
-        rifleMetalMat.roughness = 0.42;
-
-        const gloveMat = new BABYLON.PBRMaterial('dark-glove-material', scene);
-        gloveMat.albedoColor = new BABYLON.Color3(0.12, 0.15, 0.13);
-        gloveMat.metallic = 0;
-        gloveMat.roughness = 0.92;
-
-        function rifleBox(name, size, position, material, rotation) {
-          const mesh = BABYLON.MeshBuilder.CreateBox(name, {
-            width: size[0], height: size[1], depth: size[2]
-          }, scene);
-          mesh.parent = rifleViewModel;
-          mesh.position.set(position[0], position[1], position[2]);
-          if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-          mesh.material = material;
-          mesh.isPickable = false;
-          return mesh;
+        function setViewMode(mode) {
+          selectedViewMode = mode === 'akm' ? 'akm' : 'hands';
+          if (akmMesh) akmMesh.setEnabled(selectedViewMode === 'akm');
+          const toggleButton = document.getElementById('weaponToggleButton');
+          if (toggleButton) {
+            toggleButton.textContent = selectedViewMode === 'akm' ? '1 · EMPTY HANDS' : '2 · AKM';
+          }
         }
 
-        function rifleTube(name, diameter, length, position, material) {
-          const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {
-            diameter: diameter, height: length, tessellation: 16
-          }, scene);
-          mesh.parent = rifleViewModel;
-          mesh.position.set(position[0], position[1], position[2]);
-          mesh.rotation.x = Math.PI / 2;
-          mesh.material = material;
-          mesh.isPickable = false;
-          return mesh;
+        function setFirstPersonVisible(visible) {
+          firstPersonViewModel.setEnabled(!!visible);
+          if (visible && idleViewAnimation && !idleViewAnimation.isPlaying) {
+            idleViewAnimation.start(true, 1.0);
+          }
         }
-
-        // Stock, main body, fore-end, barrel and simple top profile form one
-        // coherent visual prop; the shapes are cosmetic and do not articulate.
-        rifleBox('rifle-stock', [0.13, 0.14, 0.34], [0, -0.015, -0.34], rifleBodyMat, [0, 0, 0]);
-        rifleBox('rifle-receiver', [0.16, 0.16, 0.36], [0, 0, 0.02], rifleMetalMat, [0, 0, 0]);
-        rifleBox('rifle-fore-end', [0.13, 0.12, 0.39], [0, -0.008, 0.39], rifleBodyMat, [0, 0, 0]);
-        rifleTube('rifle-barrel', 0.034, 0.48, [0, 0.015, 0.80], rifleMetalMat);
-        rifleTube('rifle-muzzle-collar', 0.052, 0.055, [0, 0.015, 1.055], rifleBodyMat);
-        rifleBox('rifle-top-profile', [0.075, 0.035, 0.32], [0, 0.105, 0.16], rifleMetalMat, [0, 0, 0]);
-        rifleBox('rifle-rear-profile', [0.055, 0.055, 0.07], [0, 0.15, -0.035], rifleBodyMat, [0, 0, 0]);
-        rifleBox('rifle-front-profile', [0.05, 0.075, 0.055], [0, 0.13, 0.70], rifleBodyMat, [0, 0, 0]);
-        rifleBox('rifle-grip', [0.105, 0.22, 0.13], [0.035, -0.17, 0.015], rifleBodyMat, [-0.16, 0, -0.07]);
-
-        // Simplified gloved hands make the prop sit naturally in the first-person view.
-        const supportHand = BABYLON.MeshBuilder.CreateSphere('left-support-glove', { segments: 12, diameter: 1 }, scene);
-        supportHand.parent = rifleViewModel;
-        supportHand.position.set(-0.025, -0.105, 0.43);
-        supportHand.scaling.set(0.105, 0.075, 0.14);
-        supportHand.material = gloveMat;
-        supportHand.isPickable = false;
-
-        const gripHand = BABYLON.MeshBuilder.CreateSphere('right-grip-glove', { segments: 12, diameter: 1 }, scene);
-        gripHand.parent = rifleViewModel;
-        gripHand.position.set(0.07, -0.205, 0.025);
-        gripHand.scaling.set(0.085, 0.095, 0.12);
-        gripHand.material = gloveMat;
-        gripHand.isPickable = false;
-
 
         const skyLight = new BABYLON.HemisphericLight('sky-fill', new BABYLON.Vector3(0.15, 1, 0.12), scene);
         skyLight.intensity = 0.88;
@@ -937,7 +899,8 @@
         function startGame() {
           started = true;
           paused = false;
-          rifleViewModel.setEnabled(true);
+          setFirstPersonVisible(true);
+          setViewMode(selectedViewMode);
           startScreen.hidden = true;
           pauseScreen.hidden = true;
           if (!isTouch && canvas.requestPointerLock) {
@@ -947,7 +910,7 @@
         function pauseGame() {
           if (!started) return;
           paused = true;
-          rifleViewModel.setEnabled(false);
+          setFirstPersonVisible(false);
           pauseScreen.hidden = false;
           if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         }
@@ -965,6 +928,8 @@
           if (event.code === 'Space' || event.code.indexOf('Arrow') === 0) event.preventDefault();
           keys.add(event.code);
           if (event.code === 'Space' && !event.repeat) jumpQueued = true;
+          if (started && !paused && event.code === 'Digit1') setViewMode('hands');
+          if (started && !paused && event.code === 'Digit2') setViewMode('akm');
           if (event.code === 'Escape' && started && !paused && !isTouch && !document.pointerLockElement) pauseGame();
         });
         document.addEventListener('keyup', function (event) { keys.delete(event.code); });
@@ -1036,21 +1001,27 @@
         }
         joystick.addEventListener('pointerup', releaseStick);
         joystick.addEventListener('pointercancel', releaseStick);
+        const weaponToggleButton = document.getElementById('weaponToggleButton');
+        weaponToggleButton.addEventListener('click', function () {
+          if (!started || paused) return;
+          setViewMode(selectedViewMode === 'hands' ? 'akm' : 'hands');
+        });
+
         const jumpButton = document.getElementById('jumpButton');
         jumpButton.addEventListener('pointerdown', function (event) {
           event.preventDefault();
           if (started && !paused) jumpQueued = true;
         });
 
-        // Load the user's GLB model once, then share its geometry and textures
-        // across all tree copies generated in the infinite world.
+        // Load the terrain tree and the uploaded first-person rig in parallel.
+        // The rig's idle animation is used; no firing or reload actions are wired.
         const playButton = document.getElementById('playButton');
         const screenNote = document.querySelector('.screenNote');
         playButton.disabled = true;
-        playButton.textContent = 'LOADING TREE MODEL...';
-        if (screenNote) screenNote.textContent = 'Loading your tree model into the world...';
+        playButton.textContent = 'LOADING MODELS...';
+        if (screenNote) screenNote.textContent = 'Loading the world, arms, and AKM model...';
 
-        BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'tree(1).glb', scene)
+        const treeLoadPromise = BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'tree(1).glb', scene)
           .then(function (container) {
             treeAssetContainer = container;
             container.addAllToScene();
@@ -1061,20 +1032,60 @@
                 return mesh.getTotalVertices() > 0;
               });
             });
-            if (!treeModelRoot) throw new Error('The uploaded tree.glb did not contain a usable Tree root node.');
+            if (!treeModelRoot) throw new Error('The uploaded tree(1).glb did not contain a usable Tree root node.');
             treeModelRoot.setEnabled(false);
+          });
 
+        const firstPersonLoadPromise = BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'Fps_20Rig_20AKM.glb', scene)
+          .then(function (container) {
+            firstPersonAssetContainer = container;
+            container.addAllToScene();
+
+            firstPersonRigRoot = container.transformNodes.find(function (node) {
+              return node.name === 'RootNode';
+            }) || container.transformNodes.find(function (node) {
+              return !node.parent && node.getChildMeshes;
+            });
+            armsMesh = container.meshes.find(function (mesh) {
+              return mesh.name === 'ArmModel';
+            }) || container.meshes.find(function (mesh) {
+              return mesh.name.indexOf('ArmModel') === 0;
+            });
+            akmMesh = container.meshes.find(function (mesh) {
+              return mesh.name === 'AKM_model';
+            }) || container.meshes.find(function (mesh) {
+              return mesh.name.indexOf('AKM_model') === 0;
+            });
+
+            if (!firstPersonRigRoot || !armsMesh || !akmMesh) {
+              throw new Error('The uploaded first-person GLB must contain RootNode, ArmModel, and AKM_model.');
+            }
+
+            firstPersonRigRoot.parent = firstPersonViewModel;
+            for (const mesh of container.meshes) mesh.isPickable = false;
+            armsMesh.setEnabled(true);
+            akmMesh.setEnabled(false);
+            setViewMode('hands');
+
+            idleViewAnimation = container.animationGroups.find(function (group) {
+              return /idle/i.test(group.name);
+            }) || null;
+            if (idleViewAnimation) idleViewAnimation.start(true, 1.0);
+          });
+
+        Promise.all([treeLoadPromise, firstPersonLoadPromise])
+          .then(function () {
             updateWorldChunks(true);
             if (chunkQueue.length) processChunkQueue();
             playButton.disabled = false;
             playButton.textContent = 'ENTER WORLD';
-            if (screenNote) screenNote.textContent = 'Your tree model is now part of the infinite world.';
+            if (screenNote) screenNote.textContent = 'Loaded. You start with empty hands; press 2 to show the AKM model.';
           })
           .catch(function (error) {
-            console.error('Could not load tree(1).glb:', error);
+            console.error('Could not load a required world model:', error);
             playButton.disabled = false;
             playButton.textContent = 'ENTER WORLD';
-            if (screenNote) screenNote.textContent = 'Tree model failed to load. Check the uploaded GLB file and refresh.';
+            if (screenNote) screenNote.textContent = 'A world model failed to load. Check the model filenames in the repository and refresh.';
             showError(error);
           });
 
