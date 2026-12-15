@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>The Grasslands — Infinite World</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -559,96 +560,11 @@
         grassMat.backFaceCulling = false;
         grassMat.twoSidedLighting = true;
 
-        function makeBarkTexture() {
-          const size = 256;
-          const texture = new BABYLON.DynamicTexture('tree-bark-fibrous-texture', { width: size, height: size }, scene, false);
-          const ctx = texture.getContext();
-          ctx.fillStyle = '#59402b';
-          ctx.fillRect(0, 0, size, size);
-          let state = 538129;
-          function random() {
-            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-            return state / 4294967296;
-          }
-          for (let i = 0; i < 850; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            const h = 8 + random() * 68;
-            ctx.strokeStyle = random() > 0.5 ? 'rgba(36,25,17,0.32)' : 'rgba(190,145,91,0.22)';
-            ctx.lineWidth = 0.5 + random() * 2.3;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.bezierCurveTo(x + (random() - 0.5) * 8, y + h * 0.3, x + (random() - 0.5) * 7, y + h * 0.7, x + (random() - 0.5) * 4, y + h);
-            ctx.stroke();
-          }
-          for (let i = 0; i < 75; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            ctx.fillStyle = 'rgba(28,20,14,0.28)';
-            ctx.beginPath();
-            ctx.ellipse(x, y, 1.0 + random() * 2.4, 4 + random() * 10, random() * 0.3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          texture.update(false);
-          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
-          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-          return texture;
-        }
-
-        const treeBarkMat = new BABYLON.PBRMaterial('rough-tree-bark', scene);
-        treeBarkMat.albedoTexture = makeBarkTexture();
-        treeBarkMat.albedoColor = new BABYLON.Color3(0.83, 0.75, 0.62);
-        treeBarkMat.roughness = 0.92;
-        treeBarkMat.metallic = 0;
-        treeBarkMat.backFaceCulling = false;
-
-        function makeLeafTexture() {
-          const size = 256;
-          const texture = new BABYLON.DynamicTexture('individual-leaf-detail', { width: size, height: size }, scene, false);
-          const ctx = texture.getContext();
-          ctx.fillStyle = '#285126';
-          ctx.fillRect(0, 0, size, size);
-          let state = 290173;
-          function random() {
-            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-            return state / 4294967296;
-          }
-          const greens = ['#315f27', '#3d702d', '#477a32', '#285323', '#56823a', '#38642b'];
-          for (let i = 0; i < 1500; i++) {
-            const x = random() * size;
-            const y = random() * size;
-            const length = 2.2 + random() * 5.5;
-            const width = 1.0 + random() * 2.0;
-            const angle = random() * Math.PI;
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(angle);
-            ctx.fillStyle = greens[Math.floor(random() * greens.length)];
-            ctx.beginPath();
-            ctx.ellipse(0, 0, length, width, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(190,211,126,0.32)';
-            ctx.lineWidth = 0.45;
-            ctx.beginPath();
-            ctx.moveTo(-length * 0.75, 0);
-            ctx.lineTo(length * 0.75, 0);
-            ctx.stroke();
-            ctx.restore();
-          }
-          texture.update(false);
-          texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
-          texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-          return texture;
-        }
-
-        const treeLeafMat = new BABYLON.PBRMaterial('dense-tree-leaves', scene);
-        treeLeafMat.albedoTexture = makeLeafTexture();
-        treeLeafMat.albedoColor = BABYLON.Color3.White();
-        treeLeafMat.roughness = 0.88;
-        treeLeafMat.metallic = 0;
-        treeLeafMat.useVertexColors = true;
-        treeLeafMat.backFaceCulling = false;
-        treeLeafMat.twoSidedLighting = true;
+        let treeModelRoot = null;
+        let treeAssetContainer = null;
+        const TREE_MODEL_SCALE = 0.06;
+        const TREE_MODEL_CENTER_X = 0.899;
+        const TREE_MODEL_CENTER_Z = -2.925;
 
         // Smooth, deterministic value noise means every visit to a coordinate
         // produces the same terrain, even after its chunk has been unloaded.
@@ -733,13 +649,6 @@
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
-          const treeTrunkPositions = [];
-          const treeTrunkUVs = [];
-          const treeTrunkIndices = [];
-          const treeLeafPositions = [];
-          const treeLeafUVs = [];
-          const treeLeafIndices = [];
-          const treeLeafColors = [];
           const topSegments = 3;
           const bladeSegments = 3;
 
@@ -783,187 +692,9 @@
             }
           }
 
-          function treeVertexColor(target, color, variation) {
-            const shade = variation;
-            target.push(color[0] * shade, color[1] * shade, color[2] * shade, 1);
-          }
-
-          function appendTreeTube(start, end, startRadius, endRadius, color, random) {
-            const direction = end.subtract(start);
-            const length = direction.length();
-            if (length < 0.001) return;
-            const axis = direction.scale(1 / length);
-            const reference = Math.abs(axis.y) > 0.92
-              ? new BABYLON.Vector3(1, 0, 0)
-              : new BABYLON.Vector3(0, 1, 0);
-            const basisU = BABYLON.Vector3.Cross(axis, reference).normalize();
-            const basisV = BABYLON.Vector3.Cross(axis, basisU).normalize();
-            const radial = 7;
-            const rings = 5;
-            const first = treeTrunkPositions.length / 3;
-            for (let ring = 0; ring <= rings; ring++) {
-              const t = ring / rings;
-              const radius = startRadius + (endRadius - startRadius) * t;
-              const center = start.add(direction.scale(t));
-              for (let side = 0; side < radial; side++) {
-                const angle = side / radial * Math.PI * 2;
-                const point = center
-                  .add(basisU.scale(Math.cos(angle) * radius))
-                  .add(basisV.scale(Math.sin(angle) * radius));
-                treeTrunkPositions.push(point.x - (startX + 0.5), point.y, point.z - (startZ + 0.5));
-                treeTrunkUVs.push(side / radial, t * 2.4);
-              }
-            }
-            for (let ring = 0; ring < rings; ring++) {
-              for (let side = 0; side < radial; side++) {
-                const next = (side + 1) % radial;
-                const a = first + ring * radial + side;
-                const b = first + ring * radial + next;
-                const cc = first + (ring + 1) * radial + side;
-                const d = first + (ring + 1) * radial + next;
-                treeTrunkIndices.push(a, cc, b, b, cc, d);
-              }
-            }
-          }
-
-          function appendLeafEllipsoid(center, scale, color, random) {
-            const latitudes = 12;
-            const longitudes = 16;
-            const first = treeLeafPositions.length / 3;
-            for (let lat = 0; lat <= latitudes; lat++) {
-              const phi = -Math.PI / 2 + Math.PI * lat / latitudes;
-              const ring = Math.cos(phi);
-              const y = Math.sin(phi);
-              for (let lon = 0; lon <= longitudes; lon++) {
-                const theta = lon / longitudes * Math.PI * 2;
-                const x = Math.cos(theta) * ring;
-                const z = Math.sin(theta) * ring;
-                treeLeafPositions.push(
-                  center.x + x * scale.x - (startX + 0.5),
-                  center.y + y * scale.y,
-                  center.z + z * scale.z - (startZ + 0.5)
-                );
-                treeLeafUVs.push(lon / longitudes, lat / latitudes);
-                const shade = 0.84 + random() * 0.30 + Math.max(0, y) * 0.045;
-                treeVertexColor(treeLeafColors, color, shade);
-              }
-            }
-            const row = longitudes + 1;
-            for (let lat = 0; lat < latitudes; lat++) {
-              for (let lon = 0; lon < longitudes; lon++) {
-                const a = first + lat * row + lon;
-                const b = a + row;
-                treeLeafIndices.push(a, b, a + 1, a + 1, b, b + 1);
-              }
-            }
-          }
-
-          function appendPineTier(centerX, centerZ, bottomY, height, radius, color, random) {
-            const radial = 12;
-            const rings = 5;
-            const first = treeLeafPositions.length / 3;
-            for (let ring = 0; ring <= rings; ring++) {
-              const t = ring / rings;
-              const ringRadius = radius * Math.pow(1 - t, 0.82) + 0.015;
-              const y = bottomY + height * t;
-              for (let side = 0; side < radial; side++) {
-                const angle = side / radial * Math.PI * 2;
-                const irregular = 1 + 0.055 * Math.sin(side * 3.1 + ring * 1.7);
-                treeLeafPositions.push(
-                  centerX + Math.cos(angle) * ringRadius * irregular - (startX + 0.5),
-                  y,
-                  centerZ + Math.sin(angle) * ringRadius * irregular - (startZ + 0.5)
-                );
-                treeLeafUVs.push(side / radial, t);
-                treeVertexColor(treeLeafColors, color, 0.82 + random() * 0.24);
-              }
-            }
-            for (let ring = 0; ring < rings; ring++) {
-              for (let side = 0; side < radial; side++) {
-                const next = (side + 1) % radial;
-                const a = first + ring * radial + side;
-                const b = first + ring * radial + next;
-                const cc = first + (ring + 1) * radial + side;
-                const d = first + (ring + 1) * radial + next;
-                treeLeafIndices.push(a, b, cc, b, d, cc);
-              }
-            }
-          }
-
-          function addTree(worldX, worldZ, random) {
-            const groundY = heightAtWorld(worldX, worldZ);
-            const root = new BABYLON.Vector3(worldX, groundY, worldZ);
-            const scale = 0.82 + random() * 0.55;
-            const leanX = (random() - 0.5) * 0.48;
-            const leanZ = (random() - 0.5) * 0.48;
-            const isPine = random() < 0.24;
-
-            if (isPine) {
-              const height = 7.0 * scale;
-              const top = root.add(new BABYLON.Vector3(leanX, height, leanZ));
-              appendTreeTube(root, top, 0.19 * scale, 0.045 * scale, [0.27, 0.20, 0.12], random);
-              const pineGreens = [[0.045, 0.14, 0.075], [0.055, 0.18, 0.09], [0.075, 0.21, 0.10]];
-              for (let tier = 0; tier < 4; tier++) {
-                const fraction = 0.25 + tier * 0.16;
-                const tierBase = groundY + height * fraction;
-                const tierHeight = height * (0.44 - tier * 0.035);
-                const radius = scale * (1.72 - tier * 0.19);
-                const color = pineGreens[Math.floor(random() * pineGreens.length)];
-                appendPineTier(worldX + leanX * fraction, worldZ + leanZ * fraction,
-                  tierBase, tierHeight, radius, color, random);
-              }
-              return;
-            }
-
-            const height = 5.2 * scale;
-            const trunkTop = root.add(new BABYLON.Vector3(leanX * 0.55, height * 0.77, leanZ * 0.55));
-            const mid = root.add(new BABYLON.Vector3(leanX * 0.22, height * 0.43, leanZ * 0.22));
-            appendTreeTube(root, mid, 0.25 * scale, 0.16 * scale, [0.34, 0.22, 0.12], random);
-            appendTreeTube(mid, trunkTop, 0.16 * scale, 0.075 * scale, [0.35, 0.24, 0.13], random);
-
-            const branchCount = 5;
-            for (let branch = 0; branch < branchCount; branch++) {
-              const angle = branch / branchCount * Math.PI * 2 + random() * 0.45;
-              const startHeight = height * (0.43 + random() * 0.22);
-              const start = root.add(new BABYLON.Vector3(leanX * 0.35, startHeight, leanZ * 0.35));
-              const branchLength = 0.95 * scale + random() * 0.65;
-              const branchEnd = start.add(new BABYLON.Vector3(
-                Math.cos(angle) * branchLength + leanX * 0.25,
-                0.65 * scale + random() * 0.35,
-                Math.sin(angle) * branchLength + leanZ * 0.25
-              ));
-              appendTreeTube(start, branchEnd, 0.085 * scale, 0.025 * scale, [0.33, 0.21, 0.12], random);
-            }
-
-            const leafColors = [
-              [0.075, 0.22, 0.065], [0.095, 0.27, 0.075],
-              [0.12, 0.31, 0.085], [0.16, 0.34, 0.095]
-            ];
-            const crown = root.add(new BABYLON.Vector3(leanX * 0.65, height * 0.77, leanZ * 0.65));
-            const crownColor = leafColors[Math.floor(random() * leafColors.length)];
-            appendLeafEllipsoid(crown, new BABYLON.Vector3(1.28 * scale, 1.05 * scale, 1.18 * scale), crownColor, random);
-            for (let lobe = 0; lobe < 7; lobe++) {
-              const angle = lobe / 7 * Math.PI * 2 + random() * 0.3;
-              const radius = (0.82 + random() * 0.28) * scale;
-              const center = crown.add(new BABYLON.Vector3(
-                Math.cos(angle) * radius,
-                (random() - 0.45) * 0.9 * scale,
-                Math.sin(angle) * radius
-              ));
-              const lobeScale = new BABYLON.Vector3(
-                (0.72 + random() * 0.26) * scale,
-                (0.68 + random() * 0.24) * scale,
-                (0.72 + random() * 0.26) * scale
-              );
-              appendLeafEllipsoid(center, lobeScale, leafColors[Math.floor(random() * leafColors.length)], random);
-            }
-            const topLobe = crown.add(new BABYLON.Vector3(0, 0.82 * scale, 0));
-            appendLeafEllipsoid(topLobe, new BABYLON.Vector3(0.72 * scale, 0.82 * scale, 0.72 * scale),
-              leafColors[Math.floor(random() * leafColors.length)], random);
-          }
-
-          // Deterministic scattered trees. Every chunk reconstructs the same
-          // plants when the player returns, without a global tree list.
+          // Use the uploaded GLB tree model. Each chunk creates lightweight
+          // transform instances that share the original mesh geometry/materials.
+          const treeInstances = [];
           const treeRandom = makeRandom(seedFor(chunkX * CHUNK_SIZE - 731, chunkZ * CHUNK_SIZE + 947));
           for (let treeTile = 0; treeTile < CHUNK_SIZE * CHUNK_SIZE; treeTile++) {
             if (treeRandom() > 0.105) continue;
@@ -971,7 +702,35 @@
             const tileZ = startZ + Math.floor(treeTile / CHUNK_SIZE);
             const worldX = tileX + 0.16 + treeRandom() * 0.68;
             const worldZ = tileZ + 0.16 + treeRandom() * 0.68;
-            addTree(worldX, worldZ, treeRandom);
+            const scaleVariation = 0.82 + treeRandom() * 0.36;
+            const modelScale = TREE_MODEL_SCALE * scaleVariation;
+
+            const placement = new BABYLON.TransformNode(
+              'tree-placement-' + chunkX + '-' + chunkZ + '-' + treeTile,
+              scene
+            );
+            placement.position.set(worldX, heightAtWorld(worldX, worldZ), worldZ);
+            placement.rotation.y = treeRandom() * Math.PI * 2;
+            placement.scaling.setAll(modelScale);
+
+            const model = treeModelRoot.clone(
+              'tree-glb-instance-' + chunkX + '-' + chunkZ + '-' + treeTile,
+              placement,
+              false
+            );
+            if (!model) {
+              placement.dispose();
+              continue;
+            }
+            // Center the uploaded model on its trunk base. Original GLB bounds
+            // are about 92 × 108 × 76 units, so 0.06 scale yields a ~6.5 m tree.
+            model.position.set(-TREE_MODEL_CENTER_X, 0, -TREE_MODEL_CENTER_Z);
+            model.setEnabled(true);
+            for (const part of model.getChildMeshes(false)) {
+              part.isPickable = false;
+              part.receiveShadows = true;
+            }
+            treeInstances.push(placement);
           }
 
           for (let dz = 0; dz < CHUNK_SIZE; dz++) {
@@ -1070,13 +829,7 @@
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
           const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          const treeTrunks = treeTrunkIndices.length
-            ? makeMesh('tree-trunks-chunk-' + key, treeTrunkPositions, treeTrunkIndices, treeTrunkUVs, null, treeBarkMat, false)
-            : null;
-          const treeCanopies = treeLeafIndices.length
-            ? makeMesh('tree-canopies-chunk-' + key, treeLeafPositions, treeLeafIndices, treeLeafUVs, treeLeafColors, treeLeafMat, true)
-            : null;
-          chunks.set(key, { terrain, ground, grass, treeTrunks, treeCanopies, chunkX, chunkZ });
+          chunks.set(key, { terrain, ground, grass, treeInstances, chunkX, chunkZ });
         }
 
         function disposeChunk(key) {
@@ -1085,8 +838,7 @@
           chunk.terrain.dispose();
           chunk.ground.dispose();
           chunk.grass.dispose();
-          if (chunk.treeTrunks) chunk.treeTrunks.dispose();
-          if (chunk.treeCanopies) chunk.treeCanopies.dispose();
+          for (const tree of chunk.treeInstances) tree.dispose();
           chunks.delete(key);
         }
 
@@ -1281,9 +1033,41 @@
           if (started && !paused) jumpQueued = true;
         });
 
-        // Spawn in the world and keep the ground streaming around the player.
-        updateWorldChunks(true);
-        if (chunkQueue.length) processChunkQueue();
+        // Load the user's GLB model once, then share its geometry and textures
+        // across all tree copies generated in the infinite world.
+        const playButton = document.getElementById('playButton');
+        const screenNote = document.querySelector('.screenNote');
+        playButton.disabled = true;
+        playButton.textContent = 'LOADING TREE MODEL...';
+        if (screenNote) screenNote.textContent = 'Loading your tree model into the world...';
+
+        BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'tree(1).glb', scene)
+          .then(function (container) {
+            treeAssetContainer = container;
+            container.addAllToScene();
+            treeModelRoot = container.transformNodes.find(function (node) {
+              return node.name === 'Tree';
+            }) || container.transformNodes.find(function (node) {
+              return node.getChildMeshes && node.getChildMeshes(false).some(function (mesh) {
+                return mesh.getTotalVertices() > 0;
+              });
+            });
+            if (!treeModelRoot) throw new Error('The uploaded tree.glb did not contain a usable Tree root node.');
+            treeModelRoot.setEnabled(false);
+
+            updateWorldChunks(true);
+            if (chunkQueue.length) processChunkQueue();
+            playButton.disabled = false;
+            playButton.textContent = 'ENTER WORLD';
+            if (screenNote) screenNote.textContent = 'Your tree model is now part of the infinite world.';
+          })
+          .catch(function (error) {
+            console.error('Could not load tree(1).glb:', error);
+            playButton.disabled = false;
+            playButton.textContent = 'ENTER WORLD';
+            if (screenNote) screenNote.textContent = 'Tree model failed to load. Check the uploaded GLB file and refresh.';
+            showError(error);
+          });
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
