@@ -1,13 +1,25 @@
 # The Grasslands
 
-The game has been cleared so development can restart from a clean foundation.
+A browser-based island flyover built with Babylon.js.
 
-## Preserved assets
+## World
+- One fixed 400 × 350 meter island created once at startup.
+- No terrain chunks are created, streamed, or replaced while moving.
+- Irregular coastline, sandy beaches, coves, western cliffs and a cave entrance.
+- Central meadow, northern pine forest, eastern woodland and northwest highlands.
+- Northeastern freshwater lake and stream outlet to the eastern coast.
+- Kenney Nature Kit models load from the preserved `kenney_nature-kit.zip` archive.
 
-- `kenney_nature-kit.zip` — original Kenney Nature Kit archive.
+## Flight controls
+- W / A / S / D: move
+- Mouse: look around
+- Space: rise
+- C: descend
+- Shift: fly faster
+- R: reset viewpoint
+- Escape: release mouse
+
+Touch devices can drag to look and use the RISE / LOWER buttons.
 
 ## Deployment
-
-The GitHub Pages deployment workflow remains in `.github/workflows/deploy.yml`.
-
-The current `index.html` is only a temporary placeholder. It contains no game engine, world generation, player controls, or gameplay code.
+GitHub Pages is deployed by `.github/workflows/deploy.yml`.
