@@ -477,6 +477,18 @@
         grassTopMat.specularPower = 10;
         grassTopMat.backFaceCulling = false;
 
+        const sandMat = new BABYLON.StandardMaterial('island-beach-sand-material', scene);
+        sandMat.diffuseColor = new BABYLON.Color3(0.72, 0.64, 0.45);
+        sandMat.specularColor = new BABYLON.Color3(0.08, 0.075, 0.055);
+        sandMat.specularPower = 7;
+        sandMat.backFaceCulling = false;
+
+        const rockMat = new BABYLON.StandardMaterial('northwestern-rock-material', scene);
+        rockMat.diffuseColor = new BABYLON.Color3(0.38, 0.39, 0.36);
+        rockMat.specularColor = new BABYLON.Color3(0.12, 0.12, 0.11);
+        rockMat.specularPower = 14;
+        rockMat.backFaceCulling = false;
+
         const grassMat = new BABYLON.PBRMaterial('grass-blade-material', scene);
         grassMat.albedoColor = BABYLON.Color3.White();
         grassMat.roughness = 0.96;
@@ -620,6 +632,18 @@
           return back * (1 - v) + front * v;
         }
 
+        function isBeachAt(x, z) {
+          const southernBeach = z < 76 && Math.abs(x - ISLAND_CENTER_X) < 95;
+          const nearCoast = islandMetricAt(x, z) > 0.88;
+          const easternCove = x > 340 && z > 90 && z < 170 && nearCoast;
+          const westernCove = x < 60 && z > 80 && z < 170 && nearCoast;
+          return southernBeach || easternCove || westernCove;
+        }
+
+        function isRockTerrainAt(x, z) {
+          return x < 160 && z > 215 && rawGridHeight(x, z) > 16;
+        }
+
         // Calm ocean surrounding the finite island on every side.
         const oceanMaterial = new BABYLON.StandardMaterial('island-ocean-material', scene);
         oceanMaterial.diffuseColor = new BABYLON.Color3(0.035, 0.30, 0.48);
@@ -702,6 +726,12 @@
           const topPositions = [];
           const topIndices = [];
           const topUVs = [];
+          const sandPositions = [];
+          const sandIndices = [];
+          const sandUVs = [];
+          const rockPositions = [];
+          const rockIndices = [];
+          const rockUVs = [];
           const grassPositions = [];
           const grassIndices = [];
           const grassColors = [];
@@ -761,14 +791,20 @@
                 gridHeight(tileX + 1, tileZ + 1)
               ];
               const baseY = Math.min.apply(null, corners) - 0.24;
-              const topStart = topPositions.length / 3;
+              const centerX = tileX + 0.5;
+              const centerZ = tileZ + 0.5;
+              const useSand = isBeachAt(centerX, centerZ);
+              const useRock = !useSand && isRockTerrainAt(centerX, centerZ);
+              const surfacePositions = useSand ? sandPositions : (useRock ? rockPositions : topPositions);
+              const surfaceIndices = useSand ? sandIndices : (useRock ? rockIndices : topIndices);
+              const surfaceUVs = useSand ? sandUVs : (useRock ? rockUVs : topUVs);
+              const topStart = surfacePositions.length / 3;
               for (let z = 0; z <= topSegments; z++) {
                 const v = z / topSegments;
                 for (let x = 0; x <= topSegments; x++) {
                   const u = x / topSegments;
-                  topPositions.push(dx + u - 0.5, heightAtWorld(tileX + u, tileZ + v), dz + v - 0.5);
-                  // World-space UVs keep the grass pattern continuous between tiles.
-                  topUVs.push((tileX + u) * 0.9, (tileZ + v) * 0.9);
+                  surfacePositions.push(dx + u - 0.5, heightAtWorld(tileX + u, tileZ + v), dz + v - 0.5);
+                  surfaceUVs.push((tileX + u) * 0.9, (tileZ + v) * 0.9);
                 }
               }
               const row = topSegments + 1;
@@ -778,7 +814,7 @@
                   const b = a + 1;
                   const c = a + row;
                   const d = c + 1;
-                  topIndices.push(a, c, b, b, c, d);
+                  surfaceIndices.push(a, c, b, b, c, d);
                 }
               }
               for (let i = 0; i < topSegments; i++) {
@@ -807,7 +843,9 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  if (!isLandAt(worldX, worldZ)) continue;
+                  if (!isLandAt(worldX, worldZ)
+                    || isBeachAt(worldX, worldZ)
+                    || isRockTerrainAt(worldX, worldZ)) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -847,17 +885,21 @@
           }
 
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
-          const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
-          const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          chunks.set(key, { terrain, ground, grass, chunkX, chunkZ });
+          const ground = topIndices.length ? makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false) : null;
+          const sand = sandIndices.length ? makeMesh('beach-sand-chunk-' + key, sandPositions, sandIndices, sandUVs, null, sandMat, false) : null;
+          const rock = rockIndices.length ? makeMesh('highland-rock-chunk-' + key, rockPositions, rockIndices, rockUVs, null, rockMat, false) : null;
+          const grass = grassIndices.length ? makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true) : null;
+          chunks.set(key, { terrain, ground, sand, rock, grass, chunkX, chunkZ });
         }
 
         function disposeChunk(key) {
           const chunk = chunks.get(key);
           if (!chunk) return;
           chunk.terrain.dispose();
-          chunk.ground.dispose();
-          chunk.grass.dispose();
+          if (chunk.ground) chunk.ground.dispose();
+          if (chunk.sand) chunk.sand.dispose();
+          if (chunk.rock) chunk.rock.dispose();
+          if (chunk.grass) chunk.grass.dispose();
           chunks.delete(key);
         }
 
