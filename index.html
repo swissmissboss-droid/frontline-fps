@@ -490,6 +490,10 @@
         const TREE_MODEL_SCALE = 0.06;
         const TREE_MODEL_CENTER_X = 0.899;
         const TREE_MODEL_CENTER_Z = -2.925;
+        let firSaplingAssetContainer = null;
+        let firSaplingRoots = [];
+        let grassAssetContainer = null;
+        let grassSourceMeshes = [];
 
         // Smooth, deterministic value noise means every visit to a coordinate
         // produces the same terrain, even after its chunk has been unloaded.
@@ -627,6 +631,7 @@
           // Use the uploaded GLB tree model. Each chunk creates lightweight
           // transform instances that share the original mesh geometry/materials.
           const treeInstances = [];
+          const grassDetailClones = [];
           const treeRandom = makeRandom(seedFor(chunkX * CHUNK_SIZE - 731, chunkZ * CHUNK_SIZE + 947));
           for (let treeTile = 0; treeTile < CHUNK_SIZE * CHUNK_SIZE; treeTile++) {
             // Lower density than before, and only allow placements inside forest biomes.
@@ -665,6 +670,45 @@
               part.receiveShadows = true;
             }
             treeInstances.push(placement);
+          }
+
+          // Poly Haven fir saplings add three smaller tree variations within forest biomes.
+          if (firSaplingRoots.length) {
+            const saplingRandom = makeRandom(seedFor(chunkX * CHUNK_SIZE + 313, chunkZ * CHUNK_SIZE - 641));
+            for (let saplingTile = 0; saplingTile < CHUNK_SIZE * CHUNK_SIZE; saplingTile++) {
+              if (saplingRandom() > 0.04) continue;
+              const tileX = startX + (saplingTile % CHUNK_SIZE);
+              const tileZ = startZ + Math.floor(saplingTile / CHUNK_SIZE);
+              const worldX = tileX + 0.14 + saplingRandom() * 0.72;
+              const worldZ = tileZ + 0.14 + saplingRandom() * 0.72;
+              if (!forestBiomeAt(worldX, worldZ)) continue;
+
+              const source = firSaplingRoots[Math.floor(saplingRandom() * firSaplingRoots.length)];
+              const placement = new BABYLON.TransformNode(
+                'fir-sapling-placement-' + chunkX + '-' + chunkZ + '-' + saplingTile,
+                scene
+              );
+              placement.position.set(worldX, heightAtWorld(worldX, worldZ), worldZ);
+              placement.rotation.y = saplingRandom() * Math.PI * 2;
+              placement.scaling.setAll(0.46 + saplingRandom() * 0.18);
+
+              const sapling = source.clone(
+                'fir-sapling-' + chunkX + '-' + chunkZ + '-' + saplingTile,
+                placement,
+                false
+              );
+              if (!sapling) {
+                placement.dispose();
+                continue;
+              }
+              sapling.setEnabled(true);
+              for (const part of sapling.getChildMeshes(false)) {
+                part.setEnabled(true);
+                part.isPickable = false;
+                part.receiveShadows = true;
+              }
+              treeInstances.push(placement);
+            }
           }
 
           for (let dz = 0; dz < CHUNK_SIZE; dz++) {
@@ -738,7 +782,56 @@
                     Math.cos(leanAngle) * leanAmount, Math.sin(leanAngle) * leanAmount, tinted, random);
                 }
               }
+
+              // Scatter a few Poly Haven grass models among the existing blade meshes.
+              if (grassSourceMeshes.length) {
+                const centerX = tileX + 0.5;
+                const centerZ = tileZ + 0.5;
+                const chance = forestBiomeAt(centerX, centerZ) ? 0.30 : 0.18;
+                if (random() < chance) {
+                  const source = grassSourceMeshes[Math.floor(random() * grassSourceMeshes.length)];
+                  const clump = source.clone(
+                    'polyhaven-grass-' + chunkX + '-' + chunkZ + '-' + dx + '-' + dz,
+                    null,
+                    true
+                  );
+                  if (clump) {
+                    clump.parent = null;
+                    clump.position.set(
+                      tileX + 0.10 + random() * 0.80,
+                      heightAtWorld(centerX, centerZ) + 0.003,
+                      tileZ + 0.10 + random() * 0.80
+                    );
+                    clump.rotationQuaternion = null;
+                    clump.rotation.set(0, random() * Math.PI * 2, 0);
+                    clump.scaling.setAll(1.9 + random() * 0.9);
+                    clump.setEnabled(true);
+                    clump.isPickable = false;
+                    clump.receiveShadows = false;
+                    grassDetailClones.push(clump);
+                  }
+                }
+              }
             }
+          }
+
+          let grassDetails = null;
+          if (grassDetailClones.length === 1) {
+            grassDetails = grassDetailClones[0];
+          } else if (grassDetailClones.length > 1) {
+            grassDetails = BABYLON.Mesh.MergeMeshes(
+              grassDetailClones,
+              true,
+              true,
+              undefined,
+              false,
+              false
+            );
+          }
+          if (grassDetails) {
+            grassDetails.name = 'polyhaven-grass-chunk-' + key;
+            grassDetails.isPickable = false;
+            grassDetails.receiveShadows = false;
           }
 
           function makeMesh(name, positions, indices, uvs, colors, material, isGrass) {
@@ -763,7 +856,7 @@
           const terrain = makeMesh('earth-sides-chunk-' + key, sidePositions, sideIndices, sideUVs, null, soilMat, false);
           const ground = makeMesh('grass-pattern-ground-chunk-' + key, topPositions, topIndices, topUVs, null, grassTopMat, false);
           const grass = makeMesh('grass-chunk-' + key, grassPositions, grassIndices, null, grassColors, grassMat, true);
-          chunks.set(key, { terrain, ground, grass, treeInstances, chunkX, chunkZ });
+          chunks.set(key, { terrain, ground, grass, grassDetails, treeInstances, chunkX, chunkZ });
         }
 
         function disposeChunk(key) {
@@ -772,6 +865,7 @@
           chunk.terrain.dispose();
           chunk.ground.dispose();
           chunk.grass.dispose();
+          if (chunk.grassDetails) chunk.grassDetails.dispose();
           for (const tree of chunk.treeInstances) tree.dispose();
           chunks.delete(key);
         }
@@ -965,15 +1059,14 @@
           if (started && !paused) jumpQueued = true;
         });
 
-        // Load the user's tree model once, then share its geometry and textures
-        // across all tree copies generated in the infinite world.
+        // Load the main tree plus Poly Haven fir and grass assets before generating chunks.
         const playButton = document.getElementById('playButton');
         const screenNote = document.querySelector('.screenNote');
         playButton.disabled = true;
-        playButton.textContent = 'LOADING TREE MODEL...';
-        if (screenNote) screenNote.textContent = 'Loading your tree model into the world...';
+        playButton.textContent = 'LOADING WORLD ASSETS...';
+        if (screenNote) screenNote.textContent = 'Loading trees and natural grass...';
 
-        BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'tree(1).glb', scene)
+        const treeLoadPromise = BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'tree(1).glb', scene)
           .then(function (container) {
             treeAssetContainer = container;
             container.addAllToScene();
@@ -984,22 +1077,70 @@
                 return mesh.getTotalVertices() > 0;
               });
             });
-            if (!treeModelRoot) throw new Error('The uploaded tree(1).glb did not contain a usable Tree root node.');
+            if (!treeModelRoot) throw new Error('The existing tree(1).glb did not contain a usable Tree root node.');
             treeModelRoot.setEnabled(false);
+          });
 
+        const firSaplingLoadPromise = BABYLON.SceneLoader.LoadAssetContainerAsync('./', 'fir_saplings_optimized.glb', scene)
+          .then(function (container) {
+            firSaplingAssetContainer = container;
+            container.addAllToScene();
+            const names = ['FirSaplingVariant1', 'FirSaplingVariant2', 'FirSaplingVariant3'];
+            firSaplingRoots = names.map(function (name) {
+              return container.transformNodes.find(function (node) { return node.name === name; });
+            }).filter(Boolean);
+            if (!firSaplingRoots.length) throw new Error('No FirSaplingVariant nodes were found in the optimized fir GLB.');
+            for (const source of firSaplingRoots) source.setEnabled(false);
+          })
+          .catch(function (error) {
+            firSaplingRoots = [];
+            console.warn('Fir saplings could not be loaded; continuing with the existing forest trees.', error);
+          });
+
+        const grassLoadPromise = BABYLON.SceneLoader.LoadAssetContainerAsync('./assets/grass/', 'grass_medium_01_1k.gltf', scene)
+          .then(function (container) {
+            grassAssetContainer = container;
+            container.addAllToScene();
+            const names = [
+              'grass_medium_01_small_a_LOD0',
+              'grass_medium_01_small_b_LOD0',
+              'grass_medium_01_tall_a_LOD0',
+              'grass_medium_01_tall_b_LOD0',
+              'grass_medium_01_tiny_a_LOD0'
+            ];
+            grassSourceMeshes = names.map(function (name) {
+              const node = container.transformNodes.find(function (item) { return item.name === name; });
+              const mesh = node
+                ? node.getChildMeshes(false).find(function (item) { return item.getTotalVertices() > 0; })
+                : container.meshes.find(function (item) { return item.name === name; });
+              if (node) node.setEnabled(false);
+              return mesh || null;
+            }).filter(Boolean);
+            if (!grassSourceMeshes.length) throw new Error('No usable Poly Haven grass clumps were found in the GLTF scene.');
+          })
+          .catch(function (error) {
+            grassSourceMeshes = [];
+            console.warn('Poly Haven grass could not be loaded; continuing with procedural grass.', error);
+          });
+
+        Promise.all([treeLoadPromise, firSaplingLoadPromise, grassLoadPromise])
+          .then(function () {
             updateWorldChunks(true);
             if (chunkQueue.length) processChunkQueue();
             playButton.disabled = false;
             playButton.textContent = 'ENTER WORLD';
-            if (screenNote) screenNote.textContent = 'Your tree model is now part of the infinite world.';
+            const saplingText = firSaplingRoots.length ? 'fir saplings' : 'existing trees';
+            const grassText = grassSourceMeshes.length ? ' and realistic grass clumps' : ' and procedural grass';
+            if (screenNote) screenNote.textContent = 'Loaded ' + saplingText + grassText + '.';
           })
           .catch(function (error) {
-            console.error('Could not load tree(1).glb:', error);
+            console.error('The main tree model could not load:', error);
             playButton.disabled = false;
             playButton.textContent = 'ENTER WORLD';
-            if (screenNote) screenNote.textContent = 'Tree model failed to load. Check the uploaded GLB file and refresh.';
+            if (screenNote) screenNote.textContent = 'The main tree model failed to load. Check tree(1).glb and refresh.';
             showError(error);
           });
+
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
           skybox.position.copyFrom(camera.position);
