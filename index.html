@@ -132,7 +132,7 @@
 
         const camera = new BABYLON.UniversalCamera('player', new BABYLON.Vector3(0.5, 2, 0.5), scene);
         camera.minZ = 0.06;
-        camera.maxZ = 82;
+        camera.maxZ = 650;
         camera.fov = 1.18;
         camera.rotation = new BABYLON.Vector3(0, 0, 0);
         camera.keysUp = [];
@@ -485,8 +485,7 @@
         grassMat.backFaceCulling = false;
         grassMat.twoSidedLighting = true;
 
-        // Smooth, deterministic value noise means every visit to a coordinate
-        // produces the same terrain, even after its chunk has been unloaded.
+        // Deterministic value noise keeps the fixed island identical when chunks reload.
         function hashGrid(x, z) {
           let n = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263);
           n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -508,35 +507,105 @@
           const bottom = c + (d - c) * fx;
           return top + (bottom - top) * fz;
         }
-        // Large, deterministic forest regions create distinct biome zones
-        // across the endless map, leaving the surrounding grasslands open.
-        function forestBiomeAt(x, z) {
-          const broad = smoothNoise(x * 0.0065 + 31.4, z * 0.0065 - 21.3);
-          const detail = smoothNoise(x * 0.014 + 17.1, z * 0.014 + 8.4);
-          return broad * 0.82 + detail * 0.18 > 0.27;
-        }
-        function rawGridHeight(x, z) {
-          return smoothNoise(x * 0.052, z * 0.052) * 2.35
-            + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
-            + smoothNoise(x * 0.34 - 7.4, z * 0.34 + 11.8) * 0.16;
-        }
-        const ISLAND_CENTER = 200;
-        const ISLAND_RADIUS = 185;
+        // The Grasslands is one fixed island. Chunks are only a rendering
+        // optimization inside this predetermined map; the map never expands.
+        const ISLAND_WIDTH = 400;
+        const ISLAND_DEPTH = 350;
+        const ISLAND_CENTER_X = 200;
+        const ISLAND_CENTER_Z = 175;
+        const ISLAND_HALF_WIDTH = 185;
+        const ISLAND_HALF_DEPTH = 160;
         const SEA_LEVEL = -1.35;
-        const PLAYER_LIMIT = 158;
+
+        const LAKE_CENTER_X = 292;
+        const LAKE_CENTER_Z = 244;
+        const LAKE_RADIUS_X = 22;
+        const LAKE_RADIUS_Z = 16;
+        const LAKE_WATER_LEVEL = 1.65;
+
+        const CHUNK_SIZE = 8;
+        const CHUNK_RADIUS = 2;
+        const MIN_CHUNK_X = 0;
+        const MIN_CHUNK_Z = 0;
+        const MAX_CHUNK_X = Math.ceil(ISLAND_WIDTH / CHUNK_SIZE) - 1;
+        const MAX_CHUNK_Z = Math.ceil(ISLAND_DEPTH / CHUNK_SIZE) - 1;
+
         function smoothStep01(a, b, value) {
           const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
           return t * t * (3 - 2 * t);
         }
-        function gridHeight(x, z) {
-          const distance = Math.hypot(x - ISLAND_CENTER, z - ISLAND_CENTER);
-          const normalized = distance / ISLAND_RADIUS;
-          const landMask = 1 - smoothStep01(0.70, 1.0, normalized);
-          // The island rises gently from the beach and fades down to sea level
-          // at the coast, leaving ocean visible around the entire perimeter.
-          const inlandHeight = rawGridHeight(x, z) + 2.15;
-          return SEA_LEVEL + inlandHeight * landMask;
+
+        // A smooth polar outline creates bays and headlands while keeping
+        // the complete landmass inside the fixed 400 by 350 meter footprint.
+        function islandEdgeFactor(angle) {
+          return 1
+            + Math.sin(angle * 3 + 0.7) * 0.034
+            + Math.sin(angle * 5 - 1.1) * 0.026
+            + Math.sin(angle * 8 + 0.4) * 0.014;
         }
+
+        function islandMetricAt(x, z) {
+          if (x < 0 || z < 0 || x > ISLAND_WIDTH || z > ISLAND_DEPTH) return Infinity;
+          const nx = (x - ISLAND_CENTER_X) / ISLAND_HALF_WIDTH;
+          const nz = (z - ISLAND_CENTER_Z) / ISLAND_HALF_DEPTH;
+          const angle = Math.atan2(nz, nx);
+          return Math.hypot(nx, nz) / islandEdgeFactor(angle);
+        }
+
+        function isLandAt(x, z) {
+          return islandMetricAt(x, z) < 1;
+        }
+
+        function isLakeWaterAt(x, z) {
+          const dx = (x - LAKE_CENTER_X) / (LAKE_RADIUS_X * 0.97);
+          const dz = (z - LAKE_CENTER_Z) / (LAKE_RADIUS_Z * 0.97);
+          return dx * dx + dz * dz < 1;
+        }
+
+        function playerCanStandAt(x, z) {
+          const radius = 0.28;
+          return !isLakeWaterAt(x, z)
+            && isLandAt(x, z)
+            && isLandAt(x - radius, z)
+            && isLandAt(x + radius, z)
+            && isLandAt(x, z - radius)
+            && isLandAt(x, z + radius);
+        }
+
+        // Regional elevation creates northwestern highlands, rolling meadow,
+        // a low southern beach and a depressed northeastern lake basin.
+        function rawGridHeight(x, z) {
+          const rolling = smoothNoise(x * 0.022, z * 0.022) * 1.75
+            + smoothNoise(x * 0.067 + 19.2, z * 0.067 - 31.7) * 0.72
+            + smoothNoise(x * 0.19 - 7.4, z * 0.19 + 11.8) * 0.22;
+
+          const highlandDx = (x - 88) / 47;
+          const highlandDz = (z - 270) / 54;
+          const highlands = 25 * Math.exp(-0.5 * (highlandDx * highlandDx + highlandDz * highlandDz));
+
+          const ridgeDx = (x - 126) / 38;
+          const ridgeDz = (z - 316) / 27;
+          const rockyRidge = 6 * Math.exp(-0.5 * (ridgeDx * ridgeDx + ridgeDz * ridgeDz));
+
+          const lakeDx = (x - LAKE_CENTER_X) / 29;
+          const lakeDz = (z - LAKE_CENTER_Z) / 22;
+          const lakeBasin = 7.2 * Math.exp(-0.5 * (lakeDx * lakeDx + lakeDz * lakeDz));
+
+          const inlandElevation = 6.2 + rolling + highlands + rockyRidge - lakeBasin;
+          const beachBlend = (1 - smoothStep01(16, 78, z))
+            * (1 - smoothStep01(110, 190, Math.abs(x - ISLAND_CENTER_X)));
+          const southernBeach = 1.15 + smoothNoise(x * 0.075, z * 0.075) * 0.22;
+          return inlandElevation * (1 - beachBlend) + southernBeach * beachBlend;
+        }
+
+        function gridHeight(x, z) {
+          const metric = islandMetricAt(x, z);
+          if (metric >= 1) return SEA_LEVEL;
+          const landMask = 1 - smoothStep01(0.955, 1, metric);
+          const inlandHeight = rawGridHeight(x, z);
+          return SEA_LEVEL + (inlandHeight - SEA_LEVEL) * landMask;
+        }
+
         function heightAtWorld(x, z) {
           const gx = Math.floor(x);
           const gz = Math.floor(z);
@@ -551,9 +620,6 @@
           return back * (1 - v) + front * v;
         }
 
-        const CHUNK_SIZE = 8;
-        const CHUNK_RADIUS = 2;
-
         // Calm ocean surrounding the finite island on every side.
         const oceanMaterial = new BABYLON.StandardMaterial('island-ocean-material', scene);
         oceanMaterial.diffuseColor = new BABYLON.Color3(0.035, 0.30, 0.48);
@@ -565,10 +631,30 @@
         const ocean = BABYLON.MeshBuilder.CreateGround('surrounding-ocean', {
           width: 1800, height: 1800, subdivisions: 2
         }, scene);
-        ocean.position.set(ISLAND_CENTER, SEA_LEVEL, ISLAND_CENTER);
+        ocean.position.set(ISLAND_CENTER_X, SEA_LEVEL, ISLAND_CENTER_Z);
         ocean.material = oceanMaterial;
         ocean.isPickable = false;
         ocean.receiveShadows = true;
+
+        // A separate inland freshwater surface sits above its sculpted basin.
+        const lakeMaterial = new BABYLON.StandardMaterial('freshwater-lake-material', scene);
+        lakeMaterial.diffuseColor = new BABYLON.Color3(0.055, 0.27, 0.32);
+        lakeMaterial.emissiveColor = new BABYLON.Color3(0.012, 0.055, 0.06);
+        lakeMaterial.specularColor = new BABYLON.Color3(0.72, 0.86, 0.88);
+        lakeMaterial.specularPower = 88;
+        lakeMaterial.alpha = 0.9;
+        lakeMaterial.backFaceCulling = false;
+        const lakeWater = BABYLON.MeshBuilder.CreateDisc('northeastern-freshwater-lake', {
+          radius: 1,
+          tessellation: 72,
+          sideOrientation: BABYLON.Mesh.DOUBLESIDE
+        }, scene);
+        lakeWater.rotation.x = Math.PI / 2;
+        lakeWater.scaling.set(LAKE_RADIUS_X, LAKE_RADIUS_Z, 1);
+        lakeWater.position.set(LAKE_CENTER_X, LAKE_WATER_LEVEL, LAKE_CENTER_Z);
+        lakeWater.material = lakeMaterial;
+        lakeWater.isPickable = false;
+
         const chunks = new Map();
         const queuedKeys = new Set();
         let chunkQueue = [];
@@ -591,7 +677,21 @@
           };
         }
 
+        function chunkContainsLand(chunkX, chunkZ) {
+          if (chunkX < MIN_CHUNK_X || chunkX > MAX_CHUNK_X
+            || chunkZ < MIN_CHUNK_Z || chunkZ > MAX_CHUNK_Z) return false;
+          const startX = chunkX * CHUNK_SIZE;
+          const startZ = chunkZ * CHUNK_SIZE;
+          for (let dz = 0; dz < CHUNK_SIZE && startZ + dz < ISLAND_DEPTH; dz++) {
+            for (let dx = 0; dx < CHUNK_SIZE && startX + dx < ISLAND_WIDTH; dx++) {
+              if (isLandAt(startX + dx + 0.5, startZ + dz + 0.5)) return true;
+            }
+          }
+          return false;
+        }
+
         function buildChunk(chunkX, chunkZ) {
+          if (!chunkContainsLand(chunkX, chunkZ)) return;
           const key = chunkX + ',' + chunkZ;
           if (chunks.has(key)) return;
           const startX = chunkX * CHUNK_SIZE;
@@ -652,6 +752,8 @@
             for (let dx = 0; dx < CHUNK_SIZE; dx++) {
               const tileX = startX + dx;
               const tileZ = startZ + dz;
+              if (tileX >= ISLAND_WIDTH || tileZ >= ISLAND_DEPTH
+                || !isLandAt(tileX + 0.5, tileZ + 0.5)) continue;
               const corners = [
                 gridHeight(tileX, tileZ),
                 gridHeight(tileX + 1, tileZ),
@@ -705,6 +807,7 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
+                  if (!isLandAt(worldX, worldZ)) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
@@ -771,8 +874,14 @@
 
           const wanted = new Set();
           const requests = [];
-          for (let z = playerChunkZ - CHUNK_RADIUS; z <= playerChunkZ + CHUNK_RADIUS; z++) {
-            for (let x = playerChunkX - CHUNK_RADIUS; x <= playerChunkX + CHUNK_RADIUS; x++) {
+          const firstChunkX = Math.max(MIN_CHUNK_X, playerChunkX - CHUNK_RADIUS);
+          const lastChunkX = Math.min(MAX_CHUNK_X, playerChunkX + CHUNK_RADIUS);
+          const firstChunkZ = Math.max(MIN_CHUNK_Z, playerChunkZ - CHUNK_RADIUS);
+          const lastChunkZ = Math.min(MAX_CHUNK_Z, playerChunkZ + CHUNK_RADIUS);
+
+          for (let z = firstChunkZ; z <= lastChunkZ; z++) {
+            for (let x = firstChunkX; x <= lastChunkX; x++) {
+              if (!chunkContainsLand(x, z)) continue;
               const key = x + ',' + z;
               wanted.add(key);
               if (!chunks.has(key)) {
@@ -821,8 +930,8 @@
         }
 
         const eyeHeight = 1.68;
-        const spawnX = ISLAND_CENTER;
-        const spawnZ = ISLAND_CENTER;
+        const spawnX = ISLAND_CENTER_X;
+        const spawnZ = 32;
         camera.position.set(spawnX, heightAtWorld(spawnX, spawnZ) + eyeHeight, spawnZ);
 
         const keys = new Set();
@@ -954,7 +1063,7 @@
         if (chunkQueue.length) processChunkQueue();
         playButton.disabled = false;
         playButton.textContent = 'ENTER WORLD';
-        if (screenNote) screenNote.textContent = 'Explore the finite island. Ocean surrounds the shoreline on every side.';
+        if (screenNote) screenNote.textContent = 'Explore the fixed island. The coastline is the edge of the land.';
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
@@ -973,19 +1082,20 @@
             const right = rightInput * moveScale;
             const yaw = camera.rotation.y;
             const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.1 : 4.5);
-            camera.position.x += (Math.sin(yaw) * forward + Math.cos(yaw) * right) * speed * dt;
-            camera.position.z += (Math.cos(yaw) * forward - Math.sin(yaw) * right) * speed * dt;
+            const moveX = (Math.sin(yaw) * forward + Math.cos(yaw) * right) * speed * dt;
+            const moveZ = (Math.cos(yaw) * forward - Math.sin(yaw) * right) * speed * dt;
 
-            // Keep the player on the island; the ocean is scenery, not an
-            // endless walkable plane. Clamp movement just inside the coast.
-            const islandDX = camera.position.x - ISLAND_CENTER;
-            const islandDZ = camera.position.z - ISLAND_CENTER;
-            const islandDistance = Math.hypot(islandDX, islandDZ);
-            if (islandDistance > PLAYER_LIMIT) {
-              const scale = PLAYER_LIMIT / islandDistance;
-              camera.position.x = ISLAND_CENTER + islandDX * scale;
-              camera.position.z = ISLAND_CENTER + islandDZ * scale;
+            // Collision follows the actual land footprint and freshwater shore.
+            // Axis-separated tests let the player slide along the coastline.
+            const nextX = camera.position.x + moveX;
+            if (playerCanStandAt(nextX, camera.position.z)) {
+              camera.position.x = nextX;
             }
+            const nextZ = camera.position.z + moveZ;
+            if (playerCanStandAt(camera.position.x, nextZ)) {
+              camera.position.z = nextZ;
+            }
+
             const groundY = heightAtWorld(camera.position.x, camera.position.z);
             if (jumpQueued && !airborne) {
               verticalSpeed = 6.4;
@@ -1009,7 +1119,7 @@
           if (performance.now() - lastHudUpdate > 120) {
             const x = camera.position.x;
             const z = camera.position.z;
-            worldStats.innerHTML = 'ISLAND X ' + (x - ISLAND_CENTER).toFixed(1) + ' · Z ' + (z - ISLAND_CENTER).toFixed(1)
+            worldStats.innerHTML = 'ISLAND X ' + (x - ISLAND_CENTER_X).toFixed(1) + ' · Z ' + (z - ISLAND_CENTER_Z).toFixed(1)
               + '<br>ELEVATION ' + (camera.position.y - eyeHeight).toFixed(1) + ' m · ' + chunks.size + ' CHUNKS';
             lastHudUpdate = performance.now();
           }
