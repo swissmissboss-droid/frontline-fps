@@ -18,3 +18,9 @@ When GitHub Pages is deployed, open the repository's Pages URL.
 - Drag to orbit, scroll to zoom, right-drag to pan
 
 Babylon.js is loaded from its public CDN, so the preview needs an internet connection.
+
+## World vegetation
+
+- `fir_saplings_optimized.glb` contains three fir sapling variants used in forest biomes.
+- `assets/grass/grass_medium_01_1k.gltf` uses its adjacent binary geometry and texture files.
+- Grass clumps are scattered across open grassland and forest terrain and combined per terrain chunk.
