@@ -21,6 +21,6 @@ Babylon.js is loaded from its public CDN, so the preview needs an internet conne
 
 ## World vegetation
 
-- `fir_saplings_optimized.glb` contains three fir sapling variants used in forest biomes.
-- `assets/grass/grass_medium_01_1k.gltf` uses its adjacent binary geometry and texture files.
-- Grass clumps are scattered across open grassland and forest terrain and combined per terrain chunk.
+- The world currently uses procedural grass blades and a textured grass ground.
+- Tree, fir sapling, and imported grass-clump models remain in the repository but are not loaded or spawned.
+- The current world intentionally has no trees or flowers.
