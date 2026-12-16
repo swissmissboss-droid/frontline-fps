@@ -833,7 +833,7 @@
               const random = makeRandom(seedFor(tileX, tileZ));
               // Keep the same blade coverage throughout the world. The old
               // distant-chunk shortcut made newly generated areas look bare.
-              const tuftCount = 58;
+              const tuftCount = (useSand || useRock) ? 0 : 58;
               for (let tuft = 0; tuft < tuftCount; tuft++) {
                 const localX = random() * 0.92 - 0.46;
                 const localZ = random() * 0.92 - 0.46;
@@ -843,9 +843,7 @@
                   const z = dz + localZ + (random() - 0.5) * 0.018;
                   const worldX = tileX + 0.5 + (x - dx);
                   const worldZ = tileZ + 0.5 + (z - dz);
-                  if (!isLandAt(worldX, worldZ)
-                    || isBeachAt(worldX, worldZ)
-                    || isRockTerrainAt(worldX, worldZ)) continue;
+                  if (!isLandAt(worldX, worldZ)) continue;
                   const h = 0.055 + random() * 0.075;
                   const w = 0.003 + random() * 0.004;
                   const yaw = random() * Math.PI * 2;
