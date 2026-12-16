@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <title>The Grasslands — Infinite World</title>
+  <title>The Grasslands — Island Survival</title>
   <script src="https://cdn.babylonjs.com/babylon.js"></script>
   <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
   <style>
@@ -55,11 +55,11 @@
   </style>
 </head>
 <body>
-  <canvas id="renderCanvas" aria-label="First-person game in an infinite grassy world"></canvas>
+  <canvas id="renderCanvas" aria-label="First-person game on a grassy survival island"></canvas>
   <header class="hud">
     <div class="hudPanel">
       <div class="brand">THE GRASSLANDS</div>
-      <div class="sub">INFINITE PROCEDURAL WORLD</div>
+      <div class="sub">ISLAND SURVIVAL</div>
     </div>
     <div class="hudPanel">
       <div id="worldStats">X 0.5 · Z 0.5<br>GENERATING WORLD</div>
@@ -75,9 +75,9 @@
 
   <div id="startScreen" class="screen">
     <div class="screenCard">
-      <div class="eyebrow">A WORLD WITHOUT EDGES</div>
+      <div class="eyebrow">STRANDED IN THE WILDERNESS</div>
       <h1>THE<br>GRASSLANDS</h1>
-      <p>Spawn into a living field of grass blocks. Hills, dips, and slopes are generated as you explore. Keep walking and the world keeps growing.</p>
+      <p>Explore a remote wilderness island surrounded by open ocean. Search the forests and grasslands, gather resources, and find your way along the coast.</p>
       <button class="primary" id="playButton" type="button">ENTER WORLD</button>
       <div class="controls">
         <div><b>W A S D</b> — Move</div>
@@ -87,7 +87,7 @@
         <div><b>ESC</b> — Pause</div>
         <div><b>TOUCH</b> — Joystick + drag + selector</div>
       </div>
-      <p class="screenNote">The terrain is generated from your position. There is no fixed map boundary.</p>
+      <p class="screenNote">A finite island with ocean on every side. The shoreline marks the edge of the explorable land.</p>
     </div>
   </div>
 
@@ -520,8 +520,22 @@
             + smoothNoise(x * 0.145 + 19.2, z * 0.145 - 31.7) * 0.62
             + smoothNoise(x * 0.34 - 7.4, z * 0.34 + 11.8) * 0.16;
         }
+        const ISLAND_CENTER = 200;
+        const ISLAND_RADIUS = 185;
+        const SEA_LEVEL = -1.35;
+        const PLAYER_LIMIT = 158;
+        function smoothStep01(a, b, value) {
+          const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
+          return t * t * (3 - 2 * t);
+        }
         function gridHeight(x, z) {
-          return rawGridHeight(x, z);
+          const distance = Math.hypot(x - ISLAND_CENTER, z - ISLAND_CENTER);
+          const normalized = distance / ISLAND_RADIUS;
+          const landMask = 1 - smoothStep01(0.70, 1.0, normalized);
+          // The island rises gently from the beach and fades down to sea level
+          // at the coast, leaving ocean visible around the entire perimeter.
+          const inlandHeight = rawGridHeight(x, z) + 2.15;
+          return SEA_LEVEL + inlandHeight * landMask;
         }
         function heightAtWorld(x, z) {
           const gx = Math.floor(x);
@@ -539,6 +553,22 @@
 
         const CHUNK_SIZE = 8;
         const CHUNK_RADIUS = 2;
+
+        // Calm ocean surrounding the finite island on every side.
+        const oceanMaterial = new BABYLON.StandardMaterial('island-ocean-material', scene);
+        oceanMaterial.diffuseColor = new BABYLON.Color3(0.035, 0.30, 0.48);
+        oceanMaterial.emissiveColor = new BABYLON.Color3(0.012, 0.075, 0.12);
+        oceanMaterial.specularColor = new BABYLON.Color3(0.72, 0.84, 0.92);
+        oceanMaterial.specularPower = 96;
+        oceanMaterial.alpha = 0.91;
+        oceanMaterial.backFaceCulling = false;
+        const ocean = BABYLON.MeshBuilder.CreateGround('surrounding-ocean', {
+          width: 1800, height: 1800, subdivisions: 2
+        }, scene);
+        ocean.position.set(ISLAND_CENTER, SEA_LEVEL, ISLAND_CENTER);
+        ocean.material = oceanMaterial;
+        ocean.isPickable = false;
+        ocean.receiveShadows = true;
         const chunks = new Map();
         const queuedKeys = new Set();
         let chunkQueue = [];
@@ -791,8 +821,8 @@
         }
 
         const eyeHeight = 1.68;
-        const spawnX = 0.5;
-        const spawnZ = 0.5;
+        const spawnX = ISLAND_CENTER;
+        const spawnZ = ISLAND_CENTER;
         camera.position.set(spawnX, heightAtWorld(spawnX, spawnZ) + eyeHeight, spawnZ);
 
         const keys = new Set();
@@ -924,7 +954,7 @@
         if (chunkQueue.length) processChunkQueue();
         playButton.disabled = false;
         playButton.textContent = 'ENTER WORLD';
-        if (screenNote) screenNote.textContent = 'Trees and flowers removed. Procedural grass remains.';
+        if (screenNote) screenNote.textContent = 'Explore the finite island. Ocean surrounds the shoreline on every side.';
 
         engine.runRenderLoop(function () {
           const dt = Math.min(engine.getDeltaTime() / 1000, 0.045);
@@ -946,6 +976,16 @@
             camera.position.x += (Math.sin(yaw) * forward + Math.cos(yaw) * right) * speed * dt;
             camera.position.z += (Math.cos(yaw) * forward - Math.sin(yaw) * right) * speed * dt;
 
+            // Keep the player on the island; the ocean is scenery, not an
+            // endless walkable plane. Clamp movement just inside the coast.
+            const islandDX = camera.position.x - ISLAND_CENTER;
+            const islandDZ = camera.position.z - ISLAND_CENTER;
+            const islandDistance = Math.hypot(islandDX, islandDZ);
+            if (islandDistance > PLAYER_LIMIT) {
+              const scale = PLAYER_LIMIT / islandDistance;
+              camera.position.x = ISLAND_CENTER + islandDX * scale;
+              camera.position.z = ISLAND_CENTER + islandDZ * scale;
+            }
             const groundY = heightAtWorld(camera.position.x, camera.position.z);
             if (jumpQueued && !airborne) {
               verticalSpeed = 6.4;
@@ -969,7 +1009,7 @@
           if (performance.now() - lastHudUpdate > 120) {
             const x = camera.position.x;
             const z = camera.position.z;
-            worldStats.innerHTML = 'X ' + x.toFixed(1) + ' · Z ' + z.toFixed(1)
+            worldStats.innerHTML = 'ISLAND X ' + (x - ISLAND_CENTER).toFixed(1) + ' · Z ' + (z - ISLAND_CENTER).toFixed(1)
               + '<br>ELEVATION ' + (camera.position.y - eyeHeight).toFixed(1) + ' m · ' + chunks.size + ' CHUNKS';
             lastHudUpdate = performance.now();
           }
