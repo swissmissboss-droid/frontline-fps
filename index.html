@@ -1,32 +1,206 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#17231b">
-  <title>The Grasslands</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { width: 100%; min-height: 100%; margin: 0; }
-    body {
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: #17231b;
-      color: #edf2e9;
-      font-family: system-ui, sans-serif;
-    }
-    main { max-width: 560px; text-align: center; }
-    h1 { margin: 0 0 12px; font-size: clamp(2.4rem, 8vw, 4.5rem); letter-spacing: -.06em; }
-    p { color: #b9c7b5; line-height: 1.7; }
-    .eyebrow { color: #a9c987; font-size: .75rem; font-weight: 800; letter-spacing: .2em; }
-  </style>
-</head>
-<body>
-  <main>
-    <div class="eyebrow">PROJECT RESET</div>
-    <h1>The Grasslands</h1>
-    <p>The old game has been cleared. A new world will be built here from the ground up.</p>
-  </main>
-</body>
-</html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#17231b">
+<title>The Grasslands — Island Flyover</title>
+<script src="https://cdn.babylonjs.com/babylon.js"></script><script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#9bbbc9;color:#eef3e9;font-family:Inter,system-ui,sans-serif}#renderCanvas{width:100%;height:100%;display:block;touch-action:none;outline:0}button{font:inherit}[hidden]{display:none!important}
+.hud{position:fixed;z-index:4;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}.panel{padding:10px 13px;border:1px solid #ffffff30;border-radius:10px;background:#101d16b8;backdrop-filter:blur(9px);box-shadow:0 8px 26px #0003}.brand{font-size:12px;font-weight:850;letter-spacing:.17em}.sub{margin-top:4px;color:#c0ceb7;font-size:10px;letter-spacing:.06em}#stats{text-align:right;font:11px/1.65 ui-monospace,monospace;color:#e4eedc}
+#hint{position:fixed;z-index:4;bottom:14px;left:50%;transform:translateX(-50%);padding:9px 14px;border:1px solid #ffffff28;border-radius:9px;background:#101d1699;color:#edf4e8;font-size:11px;white-space:nowrap;pointer-events:none}
+.screen{position:fixed;z-index:10;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(115deg,#09140cb3,#0b190e55),#080f0933;backdrop-filter:blur(5px)}.card{width:min(540px,100%);padding:32px 34px;border:1px solid #ddefce3d;border-radius:15px;background:#0d1916ed;box-shadow:0 24px 80px #0006}.eyebrow{color:#b6d28f;font-size:10px;font-weight:850;letter-spacing:.22em}h1{margin:12px 0 8px;color:#f0f5e9;font-size:clamp(34px,7vw,54px);line-height:.98;letter-spacing:-.055em}.card p{color:#c0ceb9;font-size:13px;line-height:1.65}.primary{margin-top:14px;width:100%;border:0;border-radius:8px;padding:14px 18px;background:#b2d47e;color:#182515;font-weight:850;letter-spacing:.1em;cursor:pointer}.controls{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;margin-top:19px;padding-top:16px;border-top:1px solid #dcecd21f;color:#aab9a2;font-size:11px;line-height:1.7}.controls b{color:#e2ebd9}#loadStatus{margin-top:12px;color:#c5d6b6;font-size:11px}#progressTrack{height:5px;margin-top:7px;border-radius:5px;background:#ffffff20;overflow:hidden}#progressBar{width:0;height:100%;background:#b2d47e;transition:width .18s}#warning{margin-top:8px;color:#e8c99b;font-size:10px;line-height:1.5}
+#mobileFly{display:none;position:fixed;z-index:5;right:14px;bottom:62px;gap:8px}#mobileFly button{width:56px;height:56px;border:1px solid #ffffff66;border-radius:50%;background:#0d1a0f99;color:#f1f6e9;font-size:10px;font-weight:800;touch-action:none}
+@media(pointer:coarse),(max-width:700px){.hud{top:8px;left:8px;right:8px}.panel{padding:8px 9px}.brand{font-size:10px}.sub{font-size:9px}#stats{font-size:9px}#hint{bottom:8px;max-width:calc(100% - 16px);white-space:normal;text-align:center;font-size:10px}.card{padding:26px 22px}.controls{grid-template-columns:1fr;gap:3px}#mobileFly{display:flex;flex-direction:column}}
+</style></head><body>
+<canvas id="renderCanvas" aria-label="Fixed wilderness island surrounded by ocean"></canvas>
+<header class="hud"><div class="panel"><div class="brand">THE GRASSLANDS</div><div class="sub">FIXED ISLAND · FREE FLIGHT</div></div><div class="panel"><div id="stats">BUILDING ISLAND<br>PLEASE WAIT</div></div></header>
+<div id="hint" hidden>WASD move · Mouse look · SPACE rise · C descend · SHIFT fast · R reset · ESC release mouse</div>
+<div id="mobileFly"><button id="flyUp" type="button">RISE</button><button id="flyDown" type="button">LOWER</button></div>
+<div id="loadingScreen" class="screen"><div class="card"><div class="eyebrow">BUILDING A FINITE WORLD</div><h1>THE<br>GRASSLANDS</h1><p>The complete island is created once before you start. Flying around will not generate or replace terrain.</p><div id="loadStatus">Preparing island…</div><div id="progressTrack"><div id="progressBar"></div></div><div id="warning"></div></div></div>
+<div id="startScreen" class="screen" hidden><div class="card"><div class="eyebrow">THE ISLAND IS READY</div><h1>FLY THE<br>GRASSLANDS.</h1><p>Explore the whole island from above: beaches, meadow, pine forest, highlands, western cliffs and cave, and the northeastern freshwater lake.</p><button class="primary" id="flyButton">START FLYING</button><div class="controls"><div><b>W A S D</b> — Move horizontally</div><div><b>MOUSE</b> — Look around</div><div><b>SPACE</b> — Fly upward</div><div><b>C</b> — Fly downward</div><div><b>SHIFT</b> — Fly faster</div><div><b>R</b> — Reset viewpoint</div></div><p style="font-size:10px;color:#91a28a">Click the world to capture the mouse. Press ESC to release it.</p></div></div>
+<script>
+(function(){
+const canvas=document.getElementById('renderCanvas'),loading=document.getElementById('loadingScreen'),start=document.getElementById('startScreen'),flyButton=document.getElementById('flyButton'),loadStatus=document.getElementById('loadStatus'),progressBar=document.getElementById('progressBar'),warning=document.getElementById('warning'),stats=document.getElementById('stats'),hint=document.getElementById('hint'),riseButton=document.getElementById('flyUp'),lowerButton=document.getElementById('flyDown');
+function setLoading(message,progress){loadStatus.textContent=message;progressBar.style.width=Math.max(0,Math.min(100,progress))+'%';}
+try{
+if(!window.BABYLON)throw new Error('Babylon.js did not load. Check your internet connection and reload.');
+const engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:true,powerPreference:'high-performance'});
+const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.56,.73,.84,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.00028;scene.fogColor=new BABYLON.Color3(.66,.79,.86);scene.ambientColor=new BABYLON.Color3(.35,.39,.31);
+const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(200,32,58),scene);camera.minZ=.1;camera.maxZ=2400;camera.fov=1.02;camera.rotation.set(-.10,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
+const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=.9;hemi.diffuse=new BABYLON.Color3(.86,.92,.82);hemi.groundColor=new BABYLON.Color3(.29,.34,.25);
+const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.45;sun.diffuse=new BABYLON.Color3(1,.95,.84);
+
+const W=400,D=350,CX=200,CZ=175,RX=180,RZ=157,SEA=-1.35;
+const LAKE={x:292,z:244,rx:22,rz:16,y:2.15};
+const STREAM=[{x:311,z:244,y:2.05},{x:326,z:235,y:1.70},{x:343,z:218,y:1.05},{x:360,z:198,y:.20},{x:379,z:173,y:SEA}];
+function smooth(a,b,v){const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);}
+function hash(x,z){let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263);n=Math.imul(n^(n>>>13),1274126177);n^=n>>>16;return(n>>>0)/4294967295*2-1;}
+function noise(x,z){const ix=Math.floor(x),iz=Math.floor(z),fx0=x-ix,fz0=z-iz,fx=fx0*fx0*(3-2*fx0),fz=fz0*fz0*(3-2*fz0),a=hash(ix,iz),b=hash(ix+1,iz),c=hash(ix,iz+1),d=hash(ix+1,iz+1),top=a+(b-a)*fx,bot=c+(d-c)*fx;return top+(bot-top)*fz;}
+function edgeFactor(a){return 1+Math.sin(a*3+.7)*.042+Math.sin(a*5-1.1)*.029+Math.sin(a*8+.4)*.017+Math.sin(a*11-.3)*.009;}
+function metric(x,z){if(x<0||z<0||x>W||z>D)return Infinity;const nx=(x-CX)/RX,nz=(z-CZ)/RZ;return Math.hypot(nx,nz)/edgeFactor(Math.atan2(nz,nx));}
+function land(x,z){return metric(x,z)<1;}
+function segDistance(x,z,a,b){const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,t=len?Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len)):0;return Math.hypot(x-a.x-dx*t,z-a.z-dz*t);}
+function streamDistance(x,z){let result=Infinity;for(let i=0;i<STREAM.length-1;i++)result=Math.min(result,segDistance(x,z,STREAM[i],STREAM[i+1]));return result;}
+function rawHeight(x,z){
+ const rolling=noise(x*.022,z*.022)*2.2+noise(x*.071+19.2,z*.071-31.7)*.9+noise(x*.19-7.4,z*.19+11.8)*.26;
+ const mx=(x-91)/45,mz=(z-270)/48,mountain=27*Math.exp(-.5*(mx*mx+mz*mz));
+ const rx=(x-126)/40,rz=(z-315)/27,ridge=5.5*Math.exp(-.5*(rx*rx+rz*rz));
+ const ex=(x-337)/31,ez=(z-160)/80,eastHills=3.2*Math.exp(-.5*(ex*ex+ez*ez));
+ const lx=(x-LAKE.x)/28,lz=(z-LAKE.z)/21,basin=4.6*Math.exp(-.5*(lx*lx+lz*lz));
+ const cut=5.3*Math.exp(-.5*Math.pow(streamDistance(x,z)/3.4,2));
+ const inland=5.6+rolling+mountain+ridge+eastHills-basin-cut;
+ const beach=(1-smooth(12,72,z))*(1-smooth(90,175,Math.abs(x-CX)));
+ return inland*(1-beach)+(1.1+noise(x*.08,z*.08)*.22)*beach;
+}
+function heightAt(x,z){const m=metric(x,z);if(m>=1)return SEA-1.15;return SEA+(rawHeight(x,z)-SEA)*(1-smooth(.982,1,m));}
+function lakeAt(x,z,margin){const dx=(x-LAKE.x)/(LAKE.rx+(margin||0)),dz=(z-LAKE.z)/(LAKE.rz+(margin||0));return dx*dx+dz*dz<1;}
+function beachAt(x,z){const m=metric(x,z);return(z<70&&x>95&&x<305)||(m>.90&&x<55&&z>65&&z<150)||(m>.90&&x>345&&z>75&&z<145)||(m>.93&&x>305&&z<95);}
+function rockyAt(x,z){return(x<160&&z>228)||(x<78&&z>130&&z<255);}
+function forestAt(x,z){return(z>225&&x>118&&x<322)||(x>315&&z>115&&z<285)||(Math.abs(x-LAKE.x)<43&&Math.abs(z-LAKE.z)<36);}
+function colorAt(x,z){let c;if(beachAt(x,z))c=[.72,.64,.47];else if(rockyAt(x,z))c=[.43,.44,.41];else if(forestAt(x,z))c=[.22,.34,.19];else c=[.39,.49,.25];const v=.93+(hash(Math.floor(x*2),Math.floor(z*2))+1)*.035;return[c[0]*v,c[1]*v,c[2]*v,1];}
+function material(name,color,spec,power){const m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=spec||new BABYLON.Color3(.08,.09,.07);m.specularPower=power||12;m.backFaceCulling=false;return m;}
+const groundMat=material('island-ground',BABYLON.Color3.White(),new BABYLON.Color3(.035,.04,.025),8);groundMat.useVertexColors=true;
+const rockMat=material('coast-rock',new BABYLON.Color3(.38,.39,.36),new BABYLON.Color3(.12,.12,.11),16);rockMat.useVertexColors=true;
+const seaMat=material('ocean',new BABYLON.Color3(.035,.25,.39),new BABYLON.Color3(.75,.86,.94),100);seaMat.emissiveColor=new BABYLON.Color3(.012,.055,.085);seaMat.alpha=.98;
+const freshMat=material('freshwater',new BABYLON.Color3(.045,.29,.34),new BABYLON.Color3(.72,.86,.88),90);freshMat.emissiveColor=new BABYLON.Color3(.008,.035,.042);freshMat.alpha=.92;
+function buildOcean(){const m=BABYLON.MeshBuilder.CreateGround('fixed-ocean-surface',{width:1800,height:1800,subdivisions:2},scene);m.position.set(CX,SEA,CZ);m.material=seaMat;m.isPickable=false;m.receiveShadows=true;}
+function buildIslandOnce(){
+ const p=[],idx=[],col=[],uv=[];
+ for(let z=0;z<D;z++)for(let x=0;x<W;x++){
+  const cx=x+.5,cz=z+.5;if(!land(cx,cz))continue;
+  const b=p.length/3,corners=[[x,z],[x+1,z],[x,z+1],[x+1,z+1]],c=colorAt(cx,cz);
+  for(let j=0;j<4;j++){const px=corners[j][0],pz=corners[j][1];p.push(px,heightAt(px,pz),pz);col.push(c[0],c[1],c[2],1);uv.push(px*.045,pz*.045);}
+  idx.push(b,b+2,b+1,b+1,b+2,b+3);
+ }
+ const mesh=new BABYLON.Mesh('complete-island-terrain-one-mesh',scene),vd=new BABYLON.VertexData(),normals=[];
+ BABYLON.VertexData.ComputeNormals(p,idx,normals);vd.positions=p;vd.indices=idx;vd.normals=normals;vd.colors=col;vd.uvs=uv;vd.applyToMesh(mesh,false);mesh.material=groundMat;mesh.isPickable=false;mesh.receiveShadows=true;mesh.freezeWorldMatrix();
+}
+function buildCoast(){
+ const p=[],idx=[],col=[],n=[],segments=720;
+ for(let i=0;i<segments;i++){
+  const a0=i/segments*Math.PI*2,a1=(i+1)/segments*Math.PI*2,f0=edgeFactor(a0),f1=edgeFactor(a1);
+  const q0={x:CX+Math.cos(a0)*RX*f0,z:CZ+Math.sin(a0)*RZ*f0},q1={x:CX+Math.cos(a1)*RX*f1,z:CZ+Math.sin(a1)*RZ*f1};
+  const i0={x:CX+Math.cos(a0)*(RX*f0-1.8),z:CZ+Math.sin(a0)*(RZ*f0-1.8)},i1={x:CX+Math.cos(a1)*(RX*f1-1.8),z:CZ+Math.sin(a1)*(RZ*f1-1.8)};
+  const o0={x:CX+Math.cos(a0)*(RX*f0+3.5),z:CZ+Math.sin(a0)*(RZ*f0+3.5)},o1={x:CX+Math.cos(a1)*(RX*f1+3.5),z:CZ+Math.sin(a1)*(RZ*f1+3.5)};
+  const cliff=q0.x<85&&q0.z>120&&q0.z<260,base=p.length/3;
+  p.push(q0.x,heightAt(i0.x,i0.z),q0.z,q1.x,heightAt(i1.x,i1.z),q1.z,o0.x,-2.25,o0.z,o1.x,-2.25,o1.z,o0.x,cliff?-8:-4.5,o0.z,o1.x,cliff?-8:-4.5,o1.z);
+  const tint=cliff?[.34,.35,.33,1]:[.48,.43,.33,1];for(let j=0;j<6;j++)col.push(...tint);
+  idx.push(base,base+2,base+1,base+1,base+2,base+3,base+2,base+4,base+3,base+3,base+4,base+5);
+ }
+ BABYLON.VertexData.ComputeNormals(p,idx,n);const m=new BABYLON.Mesh('visible-coastline-wall',scene),vd=new BABYLON.VertexData();vd.positions=p;vd.indices=idx;vd.normals=n;vd.colors=col;vd.applyToMesh(m,false);m.material=rockMat;m.isPickable=false;m.receiveShadows=true;m.freezeWorldMatrix();
+}
+function buildLake(){const m=BABYLON.MeshBuilder.CreateDisc('northeastern-freshwater-lake',{radius:1,tessellation:96,sideOrientation:BABYLON.Mesh.DOUBLESIDE},scene);m.rotation.x=Math.PI/2;m.scaling.set(LAKE.rx,LAKE.rz,1);m.position.set(LAKE.x,LAKE.y,LAKE.z);m.material=freshMat;m.isPickable=false;}
+function buildStream(){
+ const p=[],idx=[],width=2.4;
+ for(let i=0;i<STREAM.length;i++){const q=STREAM[i],before=STREAM[Math.max(0,i-1)],after=STREAM[Math.min(STREAM.length-1,i+1)],dx=after.x-before.x,dz=after.z-before.z,len=Math.max(.001,Math.hypot(dx,dz)),px=-dz/len,pz=dx/len;
+  p.push(q.x+px*width/2,q.y,q.z+pz*width/2,q.x-px*width/2,q.y,q.z-pz*width/2);
+  if(i<STREAM.length-1){const b=i*2;idx.push(b,b+2,b+1,b+1,b+2,b+3);}
+ }
+ const n=[];BABYLON.VertexData.ComputeNormals(p,idx,n);const m=new BABYLON.Mesh('stream-from-lake-to-east-coast',scene),vd=new BABYLON.VertexData();vd.positions=p;vd.indices=idx;vd.normals=n;vd.applyToMesh(m,false);m.material=freshMat;m.isPickable=false;
+}
+function buildCave(){
+ const x=35,z=196,y=rawHeight(x,z)-1.8,black=material('cave-darkness',new BABYLON.Color3(.018,.022,.018),new BABYLON.Color3(.01,.01,.01),2);
+ const hole=BABYLON.MeshBuilder.CreateDisc('western-cave-opening',{radius:3.35,tessellation:48,sideOrientation:BABYLON.Mesh.DOUBLESIDE},scene);hole.rotation.y=-Math.PI/2;hole.position.set(x,y,z);hole.material=black;hole.isPickable=false;
+ const path=[];for(let i=0;i<=28;i++){const t=Math.PI*i/28;path.push(new BABYLON.Vector3(x+.7,y+Math.sin(t)*3.45,z+Math.cos(t)*3.45));}
+ const arch=BABYLON.MeshBuilder.CreateTube('cave-rock-arch',{path:path,radius:.68,tessellation:10,cap:BABYLON.Mesh.NO_CAP},scene);arch.material=rockMat;arch.isPickable=false;
+ for(let i=-1;i<=1;i+=2){const b=BABYLON.MeshBuilder.CreateSphere('cave-entrance-boulder',{diameter:2.5,segments:7},scene);b.scaling.set(.8,1.5,.9);b.position.set(x+.4,y-1.1,z+i*3.35);b.material=rockMat;}
+}
+function seeded(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+const random=seeded(731942),models={trees:[],rocks:[],plants:[]},counts={trees:0,rocks:0,plants:0,driftwood:0},blobUrls=[];
+function mime(path){const ext=path.split('.').pop().toLowerCase();return ext==='png'?'image/png':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='webp'?'image/webp':'application/octet-stream';}
+function normalizePath(path){const out=[];path.replace(/\\/g,'/').split('/').forEach(v=>{if(!v||v==='.')return;if(v==='..')out.pop();else out.push(v);});return out.join('/');}
+async function modelUrl(zip,path){
+ const ext=path.split('.').pop().toLowerCase(),entry=zip.file(path);if(!entry)throw new Error('Missing '+path);
+ if(ext==='glb'){const url=URL.createObjectURL(await entry.async('blob'));blobUrls.push(url);return{url:url,ext:'.glb'};}
+ const doc=JSON.parse(await entry.async('string')),folder=path.split('/').slice(0,-1).join('/'),lookup=new Map();
+ Object.keys(zip.files).forEach(p=>lookup.set(p.toLowerCase(),p));
+ async function rewrite(item){if(!item||!item.uri||/^(data:|blob:|https?:)/i.test(item.uri))return;let value=item.uri;try{value=decodeURIComponent(value);}catch(e){}const resolved=normalizePath(folder+'/'+value.split('?')[0].split('#')[0]),actual=lookup.get(resolved.toLowerCase());if(!actual)return;const file=await zip.file(actual).async('blob'),url=URL.createObjectURL(new Blob([file],{type:mime(actual)}));blobUrls.push(url);item.uri=url;}
+ for(const item of(doc.buffers||[]))await rewrite(item);for(const item of(doc.images||[]))await rewrite(item);
+ const url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:'model/gltf+json'}));blobUrls.push(url);return{url:url,ext:'.gltf'};
+}
+function modelRoot(result){const roots=result.meshes.filter(m=>!m.parent||result.meshes.indexOf(m.parent)<0);if(roots.length===1)return roots[0];const root=new BABYLON.TransformNode('kenney-import-root',scene);roots.forEach(m=>m.parent=root);return root;}
+async function importModel(zip,path,type){
+ const u=await modelUrl(zip,path),result=await BABYLON.SceneLoader.ImportMeshAsync(null,'',u.url,scene,undefined,u.ext),root=modelRoot(result);root.computeWorldMatrix(true);
+ const meshes=[];if(root.getTotalVertices&&root.getTotalVertices()>0)meshes.push(root);root.getChildMeshes(false).forEach(m=>{if(m.getTotalVertices()>0)meshes.push(m);});if(!meshes.length)throw new Error('No geometry in '+path);
+ let min=Infinity,max=-Infinity;meshes.forEach(m=>{m.computeWorldMatrix(true);const b=m.getBoundingInfo().boundingBox;min=Math.min(min,b.minimumWorld.y);max=Math.max(max,b.maximumWorld.y);});
+ root.scaling.scaleInPlace((type==='trees'?7.2:type==='rocks'?3.2:1.7)/Math.max(.05,max-min));root.computeWorldMatrix(true);min=Infinity;
+ meshes.forEach(m=>{m.computeWorldMatrix(true);min=Math.min(min,m.getBoundingInfo().boundingBox.minimumWorld.y);});root.position.y-=min;root.computeWorldMatrix(true);
+ root.name='kenney-'+type+'-prototype-'+models[type].length;root.getChildMeshes(false).forEach(m=>{m.isPickable=false;m.checkCollisions=false;m.receiveShadows=true;});root.setEnabled(false);models[type].push(root);
+}
+function fallback(type,variant){
+ const root=new BABYLON.TransformNode('fallback-'+type+'-'+variant,scene);
+ if(type==='trees'){
+  const bark=material('fallback-bark-'+variant,new BABYLON.Color3(.27,.16,.085)),leaves=material('fallback-pine-'+variant,new BABYLON.Color3(.13+variant*.02,.29+variant*.02,.12));
+  const trunk=BABYLON.MeshBuilder.CreateCylinder('tree-trunk',{height:3.2,diameterTop:.34,diameterBottom:.58,tessellation:7},scene);trunk.parent=root;trunk.position.y=1.6;trunk.material=bark;
+  for(let i=0;i<3;i++){const crown=BABYLON.MeshBuilder.CreateCylinder('pine-crown',{height:3,diameterTop:.05,diameterBottom:3.25-i*.48,tessellation:7},scene);crown.parent=root;crown.position.y=2.4+i*1.45;crown.material=leaves;}
+ }else if(type==='rocks'){
+  const rock=BABYLON.MeshBuilder.CreateIcoSphere('fallback-boulder',{radius:1.6,subdivisions:1},scene);rock.parent=root;rock.scaling.set(1.1,.8,.95);rock.position.y=1;rock.material=material('fallback-rock-'+variant,new BABYLON.Color3(.39,.4,.37));
+ }else{
+  const mat=material('fallback-shrub-'+variant,new BABYLON.Color3(.19,.34,.14));for(let i=0;i<3;i++){const bush=BABYLON.MeshBuilder.CreateIcoSphere('fallback-bush',{radius:.8,subdivisions:1},scene);bush.parent=root;bush.position.set((i-1)*.58,.62+(i%2)*.22,(i%2)*.4);bush.material=mat;}
+ }
+ root.computeWorldMatrix(true);let max=0;root.getChildMeshes(false).forEach(m=>{m.computeWorldMatrix(true);max=Math.max(max,m.getBoundingInfo().boundingBox.maximumWorld.y);m.isPickable=false;});if(max)root.scaling.scaleInPlace((type==='trees'?7.2:type==='rocks'?3.2:1.7)/max);root.setEnabled(false);return root;
+}
+async function loadKenney(){
+ if(!window.JSZip)throw new Error('JSZip did not load');setLoading('Opening the Kenney Nature Kit…',36);
+ const response=await fetch('./kenney_nature-kit.zip',{cache:'force-cache'});if(!response.ok)throw new Error('Kenney archive returned '+response.status);
+ const zip=await JSZip.loadAsync(await response.arrayBuffer()),all=Object.keys(zip.files).filter(p=>!zip.files[p].dir&&/\.(glb|gltf)$/i.test(p)),modelFiles=all.filter(p=>/models/i.test(p)&&!/preview|thumbnail/i.test(p)),usable=modelFiles.length?modelFiles:all;
+ const preferGlb=usable.some(p=>/\.glb$/i.test(p)),paths=usable.filter(p=>preferGlb?/\.glb$/i.test(p):/\.gltf$/i.test(p));
+ const rules={trees:/tree|pine|spruce|fir|conifer|oak|birch|willow/i,rocks:/rock|stone|boulder|cliff|mountain/i,plants:/bush|shrub|fern|plant|grass|flower/i},limits={trees:4,rocks:3,plants:3};let count=0;
+ for(const type of ['trees','rocks','plants']){
+  const candidates=paths.filter(p=>rules[type].test(p.split('/').pop())).slice(0,limits[type]);
+  for(const path of candidates){try{await importModel(zip,path,type);count++;}catch(error){console.warn('Kenney model skipped',path,error);}}
+  if(!models[type].length)models[type].push(fallback(type,0),fallback(type,1));
+  setLoading('Loading Nature Kit models… '+count+' imported',40+count*5);
+ }
+ if(count===0)warning.textContent='The Kenney archive could not be imported by this browser. Basic fallback vegetation is being used.';
+ else if(count<4)warning.textContent='Some Nature Kit models were unavailable; fallback models fill missing categories.';
+ blobUrls.forEach(URL.revokeObjectURL);blobUrls.length=0;return count;
+}
+function addModel(type,x,z,scale){
+ const list=models[type];if(!list.length)return false;const proto=list[Math.floor(random()*list.length)],copy=proto.clone(type+'-'+counts[type],null,false);if(!copy)return false;
+ copy.setEnabled(true);copy.position.set(x,heightAt(x,z),z);copy.rotation.y=random()*Math.PI*2;copy.scaling.scaleInPlace(scale||(.86+random()*.3));if(copy.isPickable!==undefined)copy.isPickable=false;
+ copy.getChildMeshes(false).forEach(m=>{m.isPickable=false;m.checkCollisions=false;m.receiveShadows=true;});counts[type]++;return true;
+}
+function validTree(x,z){return land(x,z)&&land(x-1.5,z)&&land(x+1.5,z)&&land(x,z-1.5)&&land(x,z+1.5)&&!beachAt(x,z)&&!lakeAt(x,z,5)&&streamDistance(x,z)>4&&metric(x,z)<.965;}
+function scatter(type,amount,bounds,condition){let done=0,tries=0;while(done<amount&&tries<amount*90){tries++;const x=bounds.x0+random()*(bounds.x1-bounds.x0),z=bounds.z0+random()*(bounds.z1-bounds.z0);if(condition(x,z)&&addModel(type,x,z,.86+random()*.31))done++;}return done;}
+function addDriftwood(){const wood=material('sun-bleached-driftwood',new BABYLON.Color3(.43,.34,.22)),points=[[142,34,.1],[168,43,1],[220,29,-.6],[247,48,.5],[116,51,-.8],[278,39,1.2],[190,24,.8],[232,58,-.4],[156,64,.2]];points.forEach((p,i)=>{const log=BABYLON.MeshBuilder.CreateCylinder('beach-driftwood-'+i,{height:2.7+(i%3)*.75,diameterTop:.22,diameterBottom:.34,tessellation:7},scene);log.rotation.z=Math.PI/2+p[2]*.12;log.rotation.y=p[2];log.position.set(p[0],heightAt(p[0],p[1])+.22,p[1]);log.material=wood;log.isPickable=false;counts.driftwood++;});}
+function populate(){
+ setLoading('Placing forest, lake-side growth and rocks…',79);
+ scatter('trees',132,{x0:125,x1:315,z0:232,z1:332},(x,z)=>validTree(x,z)&&z>238&&x>115);
+ scatter('trees',48,{x0:315,x1:370,z0:112,z1:285},(x,z)=>validTree(x,z)&&forestAt(x,z));
+ scatter('trees',25,{x0:110,x1:285,z0:95,z1:220},(x,z)=>validTree(x,z)&&!rockyAt(x,z));
+ scatter('trees',22,{x0:255,x1:330,z0:205,z1:285},(x,z)=>validTree(x,z)&&Math.abs(x-LAKE.x)+Math.abs(z-LAKE.z)>25);
+ scatter('plants',32,{x0:250,x1:335,z0:205,z1:290},(x,z)=>validTree(x,z)&&forestAt(x,z));
+ scatter('plants',38,{x0:125,x1:315,z0:235,z1:325},(x,z)=>validTree(x,z)&&forestAt(x,z));
+ scatter('rocks',38,{x0:38,x1:155,z0:230,z1:330},(x,z)=>land(x,z)&&rockyAt(x,z)&&!beachAt(x,z)&&metric(x,z)<.985);
+ scatter('rocks',27,{x0:18,x1:72,z0:125,z1:250},(x,z)=>land(x,z)&&!lakeAt(x,z,0)&&metric(x,z)<.99);
+ scatter('rocks',15,{x0:300,x1:370,z0:80,z1:145},(x,z)=>land(x,z)&&metric(x,z)>.82&&!beachAt(x,z));
+ addDriftwood();
+}
+function region(x,z){if(lakeAt(x,z,0))return'NORTHEAST FRESHWATER LAKE';if(streamDistance(x,z)<5)return'LAKE OUTLET STREAM';if(beachAt(x,z))return'SANDY BEACH / COVE';if(x<78&&z>130&&z<255)return'WESTERN CLIFFS / CAVE';if(x<160&&z>225)return'NORTHWEST HIGHLANDS';if(forestAt(x,z))return'PINE FOREST / WOODLAND';if(x>105&&x<295&&z>95&&z<230)return'CENTRAL GRASSLANDS';return'ISLAND COAST';}
+
+const keys=new Set();let touchId=null,lastX=0,lastY=0,mobileVertical=0,started=false,statsClock=0;
+document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyR'&&started)resetView();});
+document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();mobileVertical=0;});
+function resetView(){camera.position.set(200,32,58);camera.rotation.set(-.10,0,0);}
+function startFlying(){started=true;start.hidden=true;hint.hidden=false;if(!matchMedia('(pointer:coarse)').matches&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}}
+flyButton.addEventListener('click',startFlying);canvas.addEventListener('click',()=>{if(started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}});
+document.addEventListener('mousemove',e=>{if(!started||document.pointerLockElement!==canvas)return;camera.rotation.y+=e.movementX*.0022;camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+e.movementY*.0022));});
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!started)return;touchId=e.pointerId;lastX=e.clientX;lastY=e.clientY;try{canvas.setPointerCapture(e.pointerId);}catch(err){}});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'||e.pointerId!==touchId||!started)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;camera.rotation.y+=dx*.004;camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+dy*.004));});
+function releaseTouch(e){if(e.pointerId===touchId)touchId=null;}canvas.addEventListener('pointerup',releaseTouch);canvas.addEventListener('pointercancel',releaseTouch);
+function verticalButton(button,value){button.addEventListener('pointerdown',e=>{e.preventDefault();mobileVertical=value;try{button.setPointerCapture(e.pointerId);}catch(err){}});const stop=()=>mobileVertical=0;button.addEventListener('pointerup',stop);button.addEventListener('pointercancel',stop);button.addEventListener('lostpointercapture',stop);}
+verticalButton(riseButton,1);verticalButton(lowerButton,-1);
+async function buildWorld(){
+ setLoading('Building fixed island terrain…',8);buildOcean();buildIslandOnce();buildCoast();buildLake();buildStream();buildCave();
+ let imported=0;try{imported=await loadKenney();}catch(error){console.warn('Nature Kit load issue',error);warning.textContent='Kenney models could not load this time. Simple fallback trees, rocks and shrubs are being used.';['trees','rocks','plants'].forEach(t=>{if(!models[t].length)models[t].push(fallback(t,0),fallback(t,1));});}
+ populate();setLoading('Island ready — '+imported+' Kenney models imported',100);stats.innerHTML='400 × 350 M FIXED MAP<br>NO TERRAIN STREAMING';loading.hidden=true;start.hidden=false;
+}
+engine.runRenderLoop(()=>{
+ const dt=Math.min(engine.getDeltaTime()/1000,.04);
+ if(started){const yaw=camera.rotation.y,pitch=camera.rotation.x,f=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0),r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),v=(keys.has('Space')?1:0)-(keys.has('KeyC')?1:0)+mobileVertical,len=Math.hypot(f,r,v),scale=len>1?1/len:1,speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?62:20;camera.position.x+=(Math.sin(yaw)*Math.cos(pitch)*f+Math.cos(yaw)*r)*speed*dt*scale;camera.position.y+=(-Math.sin(pitch)*f+v)*speed*dt*scale;camera.position.z+=(Math.cos(yaw)*Math.cos(pitch)*f-Math.sin(yaw)*r)*speed*dt*scale;}
+ statsClock+=dt;if(statsClock>.22){statsClock=0;stats.innerHTML='X '+camera.position.x.toFixed(0)+' · Z '+camera.position.z.toFixed(0)+' · ALT '+camera.position.y.toFixed(0)+' M<br>'+region(camera.position.x,camera.position.z)+'<br>'+counts.trees+' TREES · '+counts.rocks+' ROCKS';}scene.render();
+});
+window.addEventListener('resize',()=>engine.resize());buildWorld().catch(error=>{console.error(error);loading.hidden=false;loadStatus.textContent='Could not finish building the island: '+(error.message||error);warning.textContent='Reload the page to try again.';});
+}catch(error){console.error(error);loading.hidden=false;document.getElementById('loadStatus').textContent=error.message||String(error);}
+})();
+</script></body></html>
