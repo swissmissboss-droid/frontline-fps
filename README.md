@@ -1,26 +1,13 @@
-# Grass Study — 1 × 1 meter patch
+# The Grasslands
 
-A standalone Babylon.js close-up preview of a small grass patch.
+The game has been cleared so development can restart from a clean foundation.
 
-## Preview
+## Preserved assets
 
-When GitHub Pages is deployed, open the repository's Pages URL.
+- `kenney_nature-kit.zip` — original Kenney Nature Kit archive.
 
-## Implementation
+## Deployment
 
-- Exact 1.00 m × 1.00 m ground tile
-- Approximately 2,000 individually shaped, curved and tapered grass blades
-- Blade height, width, bend, direction and color vary procedurally
-- Small amount of dry grass variation
-- Procedural soil/undergrowth texture
-- Directional sunlight, ambient fill and soft shadows
-- Blades are combined into one mesh to reduce draw-call overhead
-- Drag to orbit, scroll to zoom, right-drag to pan
+The GitHub Pages deployment workflow remains in `.github/workflows/deploy.yml`.
 
-Babylon.js is loaded from its public CDN, so the preview needs an internet connection.
-
-## World vegetation
-
-- The world currently uses procedural grass blades and a textured grass ground.
-- Tree, fir sapling, and imported grass-clump models remain in the repository but are not loaded or spawned.
-- The current world intentionally has no trees or flowers.
+The current `index.html` is only a temporary placeholder. It contains no game engine, world generation, player controls, or gameplay code.
