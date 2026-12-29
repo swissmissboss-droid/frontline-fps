@@ -24,7 +24,7 @@ function setLoading(message,progress){loadStatus.textContent=message;progressBar
 try{
 if(!window.BABYLON)throw new Error('Babylon.js did not load. Check your internet connection and reload.');
 const engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:true,powerPreference:'high-performance'});
-const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.56,.73,.84,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.00028;scene.fogColor=new BABYLON.Color3(.66,.79,.86);scene.ambientColor=new BABYLON.Color3(.35,.39,.31);
+const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.56,.73,.84,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.00004;scene.fogColor=new BABYLON.Color3(.66,.79,.86);scene.ambientColor=new BABYLON.Color3(.35,.39,.31);
 const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(10000,2600,10000),scene);camera.minZ=.1;camera.maxZ=60000;camera.fov=1.02;camera.rotation.set(.22,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
 const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=.9;hemi.diffuse=new BABYLON.Color3(.86,.92,.82);hemi.groundColor=new BABYLON.Color3(.29,.34,.25);
 const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.45;sun.diffuse=new BABYLON.Color3(1,.95,.84);
@@ -223,7 +223,7 @@ function addModel(type,x,z,scale){
  copy.setEnabled(true);copy.position.set(x,heightAt(x,z),z);copy.rotation.y=random()*Math.PI*2;copy.scaling.scaleInPlace(scale||(.86+random()*.3));if(copy.isPickable!==undefined)copy.isPickable=false;
  copy.getChildMeshes(false).forEach(m=>{m.isPickable=false;m.checkCollisions=false;m.receiveShadows=true;});counts[type]++;return true;
 }
-function validTree(x,z){return land(x,z)&&land(x-1.5,z)&&land(x+1.5,z)&&land(x,z-1.5)&&land(x,z+1.5)&&!beachAt(x,z)&&!lakeAt(x,z,5)&&streamDistance(x,z)>4&&metric(x,z)<.965;}
+function validTree(x,z){const h=heightAt(x,z);return h>25&&h<750&&land(x-150,z)&&land(x+150,z)&&land(x,z-150)&&land(x,z+150)&&!rockyAt(x,z)&&metric(x,z)<.985;}
 function scatter(type,amount,bounds,condition){let done=0,tries=0;while(done<amount&&tries<amount*90){tries++;const x=bounds.x0+random()*(bounds.x1-bounds.x0),z=bounds.z0+random()*(bounds.z1-bounds.z0);if(condition(x,z)&&addModel(type,x,z,.86+random()*.31))done++;}return done;}
 function addDriftwood(){const wood=material('sun-bleached-driftwood',new BABYLON.Color3(.43,.34,.22)),points=[[142,34,.1],[168,43,1],[220,29,-.6],[247,48,.5],[116,51,-.8],[278,39,1.2],[190,24,.8],[232,58,-.4],[156,64,.2]];points.forEach((p,i)=>{const log=BABYLON.MeshBuilder.CreateCylinder('beach-driftwood-'+i,{height:2.7+(i%3)*.75,diameterTop:.22,diameterBottom:.34,tessellation:7},scene);log.rotation.z=Math.PI/2+p[2]*.12;log.rotation.y=p[2];log.position.set(p[0],heightAt(p[0],p[1])+.22,p[1]);log.material=wood;log.isPickable=false;counts.driftwood++;});}
 function populate(){
