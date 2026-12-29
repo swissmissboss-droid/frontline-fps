@@ -15,8 +15,8 @@
 <header class="hud"><div class="panel"><div class="brand">THE GRASSLANDS</div><div class="sub">FIXED ISLAND · FREE FLIGHT</div></div><div class="panel"><div id="stats">BUILDING ISLAND<br>PLEASE WAIT</div></div></header>
 <div id="hint" hidden>WASD move · Mouse look · SPACE rise · C descend · SHIFT fast · R reset · ESC release mouse</div>
 <div id="mobileMove"><button data-code="KeyW" type="button">▲</button><button data-code="KeyA" type="button">◀</button><button data-code="KeyS" type="button">▼</button><button data-code="KeyD" type="button">▶</button></div><div id="mobileFly"><button id="flyUp" type="button">RISE</button><button id="flyDown" type="button">LOWER</button><button id="flyBoost" type="button">BOOST</button></div>
-<div id="loadingScreen" class="screen"><div class="card"><div class="eyebrow">BUILDING A FINITE WORLD</div><h1>THE<br>GRASSLANDS</h1><p>The complete island is created once before you start. Flying around will not generate or replace terrain.</p><div id="loadStatus">Preparing island…</div><div id="progressTrack"><div id="progressBar"></div></div><div id="warning"></div></div></div>
-<div id="startScreen" class="screen" hidden><div class="card"><div class="eyebrow">THE ISLAND IS READY</div><h1>FLY THE<br>GRASSLANDS.</h1><p>Explore the whole island from above: beaches, meadow, pine forest, highlands, western cliffs and cave, and the northeastern freshwater lake.</p><button class="primary" id="flyButton">START FLYING</button><div class="controls"><div><b>W A S D</b> — Move horizontally</div><div><b>MOUSE</b> — Look around</div><div><b>SPACE</b> — Fly upward</div><div><b>C</b> — Fly downward</div><div><b>SHIFT</b> — Fly faster</div><div><b>R</b> — Reset viewpoint</div></div><p style="font-size:10px;color:#91a28a">Click the world to capture the mouse. Press ESC to release it.</p></div></div>
+<div id="loadingScreen" class="screen"><div class="card"><div class="eyebrow">BUILDING A FINITE WORLD</div><h1>THE<br>GRASSLANDS</h1><p>The complete terrain is created once before you start. Flying around will not generate or replace terrain.</p><div id="loadStatus">Preparing island…</div><div id="progressTrack"><div id="progressBar"></div></div><div id="warning"></div></div></div>
+<div id="startScreen" class="screen" hidden><div class="card"><div class="eyebrow">THE ISLAND IS READY</div><h1>FLY THE<br>GRASSLANDS.</h1><p>Explore the copied 44 × 44 km terrain. It contains four large landmasses and smaller islands, all surrounded by open water.</p><button class="primary" id="flyButton">START FLYING</button><div class="controls"><div><b>W A S D</b> — Move horizontally</div><div><b>MOUSE</b> — Look around</div><div><b>SPACE</b> — Fly upward</div><div><b>C</b> — Fly downward</div><div><b>SHIFT</b> — Fly faster</div><div><b>R</b> — Reset viewpoint</div></div><p style="font-size:10px;color:#91a28a">Click the world to capture the mouse. Press ESC to release it.</p></div></div>
 <script>
 (function(){
 const canvas=document.getElementById('renderCanvas'),boostButton=document.getElementById('flyBoost'),loading=document.getElementById('loadingScreen'),start=document.getElementById('startScreen'),flyButton=document.getElementById('flyButton'),loadStatus=document.getElementById('loadStatus'),progressBar=document.getElementById('progressBar'),warning=document.getElementById('warning'),stats=document.getElementById('stats'),hint=document.getElementById('hint'),riseButton=document.getElementById('flyUp'),lowerButton=document.getElementById('flyDown');
@@ -25,54 +25,117 @@ try{
 if(!window.BABYLON)throw new Error('Babylon.js did not load. Check your internet connection and reload.');
 const engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:true,powerPreference:'high-performance'});
 const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.56,.73,.84,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.00028;scene.fogColor=new BABYLON.Color3(.66,.79,.86);scene.ambientColor=new BABYLON.Color3(.35,.39,.31);
-const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(200,32,58),scene);camera.minZ=.1;camera.maxZ=2400;camera.fov=1.02;camera.rotation.set(-.10,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
+const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(10000,2600,10000),scene);camera.minZ=.1;camera.maxZ=60000;camera.fov=1.02;camera.rotation.set(.22,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
 const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=.9;hemi.diffuse=new BABYLON.Color3(.86,.92,.82);hemi.groundColor=new BABYLON.Color3(.29,.34,.25);
 const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.45;sun.diffuse=new BABYLON.Color3(1,.95,.84);
 
-const W=400,D=350,CX=200,CZ=175,RX=180,RZ=157,SEA=-1.35;
-const LAKE={x:292,z:244,rx:22,rz:16,y:2.15};
-const STREAM=[{x:311,z:244,y:2.05},{x:326,z:235,y:1.70},{x:343,z:218,y:1.05},{x:360,z:198,y:.20},{x:379,z:173,y:SEA}];
-function smooth(a,b,v){const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);}
-function hash(x,z){let n=Math.imul(x|0,374761393)+Math.imul(z|0,668265263);n=Math.imul(n^(n>>>13),1274126177);n^=n>>>16;return(n>>>0)/4294967295*2-1;}
-function noise(x,z){const ix=Math.floor(x),iz=Math.floor(z),fx0=x-ix,fz0=z-iz,fx=fx0*fx0*(3-2*fx0),fz=fz0*fz0*(3-2*fz0),a=hash(ix,iz),b=hash(ix+1,iz),c=hash(ix,iz+1),d=hash(ix+1,iz+1),top=a+(b-a)*fx,bot=c+(d-c)*fx;return top+(bot-top)*fz;}
-function edgeFactor(a){return 1+Math.sin(a*3+.7)*.042+Math.sin(a*5-1.1)*.029+Math.sin(a*8+.4)*.017+Math.sin(a*11-.3)*.009;}
-function metric(x,z){if(x<0||z<0||x>W||z>D)return Infinity;const nx=(x-CX)/RX,nz=(z-CZ)/RZ;return Math.hypot(nx,nz)/edgeFactor(Math.atan2(nz,nx));}
-function land(x,z){return metric(x,z)<1;}
-function segDistance(x,z,a,b){const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,t=len?Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len)):0;return Math.hypot(x-a.x-dx*t,z-a.z-dz*t);}
-function streamDistance(x,z){let result=Infinity;for(let i=0;i<STREAM.length-1;i++)result=Math.min(result,segDistance(x,z,STREAM[i],STREAM[i+1]));return result;}
-function rawHeight(x,z){
- const rolling=noise(x*.022,z*.022)*2.2+noise(x*.071+19.2,z*.071-31.7)*.9+noise(x*.19-7.4,z*.19+11.8)*.26;
- const mx=(x-91)/45,mz=(z-270)/48,mountain=27*Math.exp(-.5*(mx*mx+mz*mz));
- const rx=(x-126)/40,rz=(z-315)/27,ridge=5.5*Math.exp(-.5*(rx*rx+rz*rz));
- const ex=(x-337)/31,ez=(z-160)/80,eastHills=3.2*Math.exp(-.5*(ex*ex+ez*ez));
- const lx=(x-LAKE.x)/28,lz=(z-LAKE.z)/21,basin=4.6*Math.exp(-.5*(lx*lx+lz*lz));
- const cut=5.3*Math.exp(-.5*Math.pow(streamDistance(x,z)/3.4,2));
- const inland=5.6+rolling+mountain+ridge+eastHills-basin-cut;
- const beach=(1-smooth(12,72,z))*(1-smooth(90,175,Math.abs(x-CX)));
- return inland*(1-beach)+(1.1+noise(x*.08,z*.08)*.22)*beach;
+const WORLD_SIZE=44000,HALF_WORLD=WORLD_SIZE*.5,CX=0,CZ=0,W=WORLD_SIZE,D=WORLD_SIZE,RX=HALF_WORLD,RZ=HALF_WORLD,SEA=0;
+const CARRIER_POS={x:-1150,z:450};
+const TERRAIN_BASE_PADS=[
+ {x:5600,z:-4800,elevation:340},
+ {x:-6800,z:-6200,elevation:410},
+ {x:6400,z:5400,elevation:250}
+];
+function hash2D(ix,iz){const n=Math.sin(ix*127.1+iz*311.7)*43758.5453123;return n-Math.floor(n);}
+function valueNoise(x,z){
+ const ix=Math.floor(x),iz=Math.floor(z),fx=x-ix,fz=z-iz,ux=fx*fx*(3-2*fx),uz=fz*fz*(3-2*fz);
+ const a=hash2D(ix,iz),b=hash2D(ix+1,iz),c=hash2D(ix,iz+1),d=hash2D(ix+1,iz+1);
+ return a+(b-a)*ux+(c-a)*uz+(a-b-c+d)*ux*uz;
 }
-function heightAt(x,z){const m=metric(x,z);if(m>=1)return SEA-1.15;return SEA+(rawHeight(x,z)-SEA)*(1-smooth(.982,1,m));}
-function lakeAt(x,z,margin){const dx=(x-LAKE.x)/(LAKE.rx+(margin||0)),dz=(z-LAKE.z)/(LAKE.rz+(margin||0));return dx*dx+dz*dz<1;}
-function beachAt(x,z){const m=metric(x,z);return(z<70&&x>95&&x<305)||(m>.90&&x<55&&z>65&&z<150)||(m>.90&&x>345&&z>75&&z<145)||(m>.93&&x>305&&z<95);}
-function rockyAt(x,z){return(x<160&&z>228)||(x<78&&z>130&&z<255);}
-function forestAt(x,z){return(z>225&&x>118&&x<322)||(x>315&&z>115&&z<285)||(Math.abs(x-LAKE.x)<43&&Math.abs(z-LAKE.z)<36);}
-function colorAt(x,z){let c;if(beachAt(x,z))c=[.72,.64,.47];else if(rockyAt(x,z))c=[.43,.44,.41];else if(forestAt(x,z))c=[.22,.34,.19];else c=[.39,.49,.25];const v=.93+(hash(Math.floor(x*2),Math.floor(z*2))+1)*.035;return[c[0]*v,c[1]*v,c[2]*v,1];}
+function fbm(x,z,octaves=4){let value=0,amp=.5,freq=1;for(let i=0;i<octaves;i++){value+=amp*valueNoise(x*freq,z*freq);freq*=2.03;amp*=.5;}return value;}
+function ridgedFbm(x,z,octaves=4){let value=0,amp=.5,freq=1;for(let i=0;i<octaves;i++){const n=1-Math.abs(valueNoise(x*freq,z*freq)*2-1);value+=amp*n*n;freq*=2.1;amp*=.5;}return value;}
+function smooth(a,b,v){const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);}
+function getTerrainHeight(x,z){
+ const dxLane=Math.abs(x-CARRIER_POS.x);
+ if(dxLane<2600&&Math.abs(z)<14000)return -38;
+ const dxDelta=Math.abs(x-1950);
+ if(dxDelta<1850&&z>-13200&&z<-4000)return -38;
+ const dxEcho=Math.abs(x+6200);
+ if(dxEcho<1850&&z>1000&&z<10800)return -38;
+ const nx=x*.00018,nz=z*.00018;
+ const macro=fbm(nx+3.1,nz-1.7,4);
+ const channelCarve=Math.sin(x*.00024+Math.cos(z*.00018)*1.4)*.24;
+ let landMask=macro+channelCarve-.48;
+ const edgeDist=Math.max(Math.abs(x),Math.abs(z));
+ const edgeFade=1-Math.max(0,Math.min(1,(edgeDist-(HALF_WORLD-3200))/2600));
+ landMask=-.25*(1-edgeFade)+landMask*edgeFade;
+ let elevation;
+ if(landMask<=-.15)elevation=-38;
+ else{
+  const ridges=ridgedFbm(nx*2.3+5.2,nz*2.3+1.9,4),detail=fbm(nx*6.5,nz*6.5,3);
+  elevation=landMask*1750;
+  if(Math.abs(elevation)<18){const t=elevation/18;elevation=Math.sign(t)*Math.pow(Math.abs(t),.72)*18;}
+  if(landMask>0){const mountainFactor=Math.min(1,landMask*3.2);elevation+=Math.pow(ridges,1.55)*1550*mountainFactor;elevation+=(detail-.5)*130*mountainFactor;}
+  if(dxLane<3400&&Math.abs(z)<15000){const blend=Math.max(0,(dxLane-2600)/800);elevation=-38*(1-blend)+elevation*blend;}
+  if(dxDelta<2500&&z>-13800&&z<-3400){const blend=Math.max(0,(dxDelta-1850)/650);elevation=-38*(1-blend)+elevation*blend;}
+  if(dxEcho<2500&&z>400&&z<11400){const blend=Math.max(0,(dxEcho-1850)/650);elevation=-38*(1-blend)+elevation*blend;}
+  elevation=Math.max(-38,elevation);
+ }
+ for(const pad of TERRAIN_BASE_PADS){
+  const dist=Math.hypot(x-pad.x,z-pad.z),flatRadius=355,blendRadius=820;
+  if(dist<blendRadius){
+   if(dist<=flatRadius)return pad.elevation;
+   const t=(dist-flatRadius)/(blendRadius-flatRadius),blend=smooth(0,1,t);
+   elevation=pad.elevation*(1-blend)+elevation*blend;
+  }
+ }
+ return elevation;
+}
+function heightAt(x,z){return getTerrainHeight(x,z);}
+function rawHeight(x,z){return getTerrainHeight(x,z);}
+function land(x,z){return getTerrainHeight(x,z)>0;}
+function metric(x,z){return Math.max(Math.abs(x),Math.abs(z))/HALF_WORLD;}
+function lakeAt(){return false;}
+function streamDistance(){return Infinity;}
+function beachAt(x,z){const h=getTerrainHeight(x,z);return h>=0&&h<35;}
+function rockyAt(x,z){const h=getTerrainHeight(x,z);return h>650;}
+function forestAt(x,z){const h=getTerrainHeight(x,z);return h>35&&h<750;}
+function validTree(x,z){const h=getTerrainHeight(x,z);return h>25&&h<900&&land(x-150,z)&&land(x+150,z)&&land(x,z-150)&&land(x,z+150)&&!rockyAt(x,z);}
+function terrainColor(h){
+ if(h<0)return[.10,.18,.19,1];
+ if(h<14)return[.48,.40,.28,1];
+ if(h<160)return[.27,.37,.19,1];
+ if(h<520)return[.17,.29,.17,1];
+ if(h<950)return[.28,.28,.25,1];
+ if(h<1250)return[.48,.47,.43,1];
+ return[.82,.83,.79,1];
+}
 function material(name,color,spec,power){const m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=spec||new BABYLON.Color3(.08,.09,.07);m.specularPower=power||12;m.backFaceCulling=false;return m;}
 const groundMat=material('island-ground',BABYLON.Color3.White(),new BABYLON.Color3(.035,.04,.025),8);groundMat.useVertexColors=true;
 const rockMat=material('coast-rock',new BABYLON.Color3(.38,.39,.36),new BABYLON.Color3(.12,.12,.11),16);rockMat.useVertexColors=true;
 const seaMat=material('ocean',new BABYLON.Color3(.035,.25,.39),new BABYLON.Color3(.75,.86,.94),100);seaMat.emissiveColor=new BABYLON.Color3(.012,.055,.085);seaMat.alpha=.98;
 const freshMat=material('freshwater',new BABYLON.Color3(.045,.29,.34),new BABYLON.Color3(.72,.86,.88),90);freshMat.emissiveColor=new BABYLON.Color3(.008,.035,.042);freshMat.alpha=.92;
-let oceanMesh=null,oceanBase=null,oceanIndices=null,oceanClock=0,oceanFrame=0;function buildOcean(){const m=BABYLON.MeshBuilder.CreateGround('fixed-ocean-surface',{width:1800,height:1800,subdivisions:64,updatable:true},scene);m.position.set(CX,SEA,CZ);m.material=seaMat;m.isPickable=false;m.receiveShadows=true;oceanMesh=m;oceanBase=Array.from(m.getVerticesData(BABYLON.VertexBuffer.PositionKind));oceanIndices=Array.from(m.getIndices());}function animateOcean(dt){if(!oceanMesh||!oceanBase)return;oceanClock+=dt;if(++oceanFrame%3!==0)return;const p=oceanBase.slice();for(let i=0;i<p.length;i+=3){const x=oceanBase[i]+CX,z=oceanBase[i+2]+CZ;p[i+1]=oceanBase[i+1]+Math.sin(x*.018+oceanClock*.8)*.045+Math.cos(z*.021-oceanClock*.62)*.035;}const normals=[];BABYLON.VertexData.ComputeNormals(p,oceanIndices,normals);oceanMesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind,p,false,false);oceanMesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind,normals,false,false);}
+let oceanMesh=null,oceanBase=null,oceanIndices=null,oceanClock=0,oceanFrame=0;
+function buildOcean(){
+ const m=BABYLON.MeshBuilder.CreateGround('fixed-ocean-surface',{width:WORLD_SIZE*1.25,height:WORLD_SIZE*1.25,subdivisions:192,updatable:true},scene);
+ m.position.set(0,0,0);m.material=seaMat;m.isPickable=false;m.receiveShadows=true;
+ oceanMesh=m;oceanBase=Array.from(m.getVerticesData(BABYLON.VertexBuffer.PositionKind));oceanIndices=Array.from(m.getIndices());
+}
+function animateOcean(dt){
+ if(!oceanMesh||!oceanBase)return;
+ oceanClock+=dt;if(++oceanFrame%3!==0)return;
+ const p=oceanBase.slice();
+ for(let i=0;i<p.length;i+=3){const x=oceanBase[i],z=oceanBase[i+2];p[i+1]=oceanBase[i+1]+Math.sin(x*.0015+oceanClock*.8)*.16+Math.cos(z*.0018-oceanClock*.62)*.13;}
+ const normals=[];BABYLON.VertexData.ComputeNormals(p,oceanIndices,normals);
+ oceanMesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind,p,false,false);oceanMesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind,normals,false,false);
+}
 function buildIslandOnce(){
- const p=[],idx=[],col=[],uv=[];
- for(let z=0;z<D;z++)for(let x=0;x<W;x++){
-  const cx=x+.5,cz=z+.5;if(!land(cx,cz))continue;
-  const b=p.length/3,corners=[[x,z],[x+1,z],[x,z+1],[x+1,z+1]],c=colorAt(cx,cz);
-  for(let j=0;j<4;j++){const px=corners[j][0],pz=corners[j][1];p.push(px,heightAt(px,pz),pz);col.push(c[0],c[1],c[2],1);uv.push(px*.045,pz*.045);}
-  idx.push(b,b+2,b+1,b+1,b+2,b+3);
+ const segments=360,grid=segments+1,step=WORLD_SIZE/segments,p=[],idx=[],col=[],uv=[];
+ for(let z=0;z<=segments;z++){
+  const wz=-HALF_WORLD+z*step;
+  for(let x=0;x<=segments;x++){
+   const wx=-HALF_WORLD+x*step,h=getTerrainHeight(wx,wz),c=terrainColor(h);
+   p.push(wx,h,wz);col.push(c[0],c[1],c[2],c[3]);uv.push(x/segments,z/segments);
+  }
  }
- const mesh=new BABYLON.Mesh('complete-island-terrain-one-mesh',scene),vd=new BABYLON.VertexData(),normals=[];
- BABYLON.VertexData.ComputeNormals(p,idx,normals);vd.positions=p;vd.indices=idx;vd.normals=normals;vd.colors=col;vd.uvs=uv;vd.applyToMesh(mesh,false);mesh.material=groundMat;mesh.isPickable=false;mesh.receiveShadows=true;mesh.freezeWorldMatrix();
+ for(let z=0;z<segments;z++)for(let x=0;x<segments;x++){
+  const a=z*grid+x,b=a+1,c=a+grid,d=c+1;
+  idx.push(a,c,b,b,c,d);
+ }
+ const mesh=new BABYLON.Mesh('copied-aerial-superiority-terrain-base',scene),vd=new BABYLON.VertexData(),normals=[];
+ BABYLON.VertexData.ComputeNormals(p,idx,normals);
+ vd.positions=p;vd.indices=idx;vd.normals=normals;vd.colors=col;vd.uvs=uv;vd.applyToMesh(mesh,false);
+ mesh.material=groundMat;mesh.isPickable=false;mesh.receiveShadows=true;mesh.freezeWorldMatrix();
 }
 function buildCoast(){
  const p=[],idx=[],col=[],n=[],segments=720;
@@ -164,24 +227,26 @@ function validTree(x,z){return land(x,z)&&land(x-1.5,z)&&land(x+1.5,z)&&land(x,z
 function scatter(type,amount,bounds,condition){let done=0,tries=0;while(done<amount&&tries<amount*90){tries++;const x=bounds.x0+random()*(bounds.x1-bounds.x0),z=bounds.z0+random()*(bounds.z1-bounds.z0);if(condition(x,z)&&addModel(type,x,z,.86+random()*.31))done++;}return done;}
 function addDriftwood(){const wood=material('sun-bleached-driftwood',new BABYLON.Color3(.43,.34,.22)),points=[[142,34,.1],[168,43,1],[220,29,-.6],[247,48,.5],[116,51,-.8],[278,39,1.2],[190,24,.8],[232,58,-.4],[156,64,.2]];points.forEach((p,i)=>{const log=BABYLON.MeshBuilder.CreateCylinder('beach-driftwood-'+i,{height:2.7+(i%3)*.75,diameterTop:.22,diameterBottom:.34,tessellation:7},scene);log.rotation.z=Math.PI/2+p[2]*.12;log.rotation.y=p[2];log.position.set(p[0],heightAt(p[0],p[1])+.22,p[1]);log.material=wood;log.isPickable=false;counts.driftwood++;});}
 function populate(){
- setLoading('Placing forest, lake-side growth and rocks…',79);
- scatter('trees',132,{x0:125,x1:315,z0:232,z1:332},(x,z)=>validTree(x,z)&&z>238&&x>115);
- scatter('trees',48,{x0:315,x1:370,z0:112,z1:285},(x,z)=>validTree(x,z)&&forestAt(x,z));
- scatter('trees',25,{x0:110,x1:285,z0:95,z1:220},(x,z)=>validTree(x,z)&&!rockyAt(x,z));
- scatter('trees',22,{x0:255,x1:330,z0:205,z1:285},(x,z)=>validTree(x,z)&&Math.abs(x-LAKE.x)+Math.abs(z-LAKE.z)>25);
- scatter('plants',32,{x0:250,x1:335,z0:205,z1:290},(x,z)=>validTree(x,z)&&forestAt(x,z));
- scatter('plants',38,{x0:125,x1:315,z0:235,z1:325},(x,z)=>validTree(x,z)&&forestAt(x,z));
- scatter('rocks',38,{x0:38,x1:155,z0:230,z1:330},(x,z)=>land(x,z)&&rockyAt(x,z)&&!beachAt(x,z)&&metric(x,z)<.985);
- scatter('rocks',27,{x0:18,x1:72,z0:125,z1:250},(x,z)=>land(x,z)&&!lakeAt(x,z,0)&&metric(x,z)<.99);
- scatter('rocks',15,{x0:300,x1:370,z0:80,z1:145},(x,z)=>land(x,z)&&metric(x,z)>.82&&!beachAt(x,z));
- addDriftwood();
+ setLoading('Placing existing Kenney nature assets…',79);
+ const bounds={x0:-20500,x1:20500,z0:-20500,z1:20500};
+ scatter('trees',260,bounds,(x,z)=>validTree(x,z));
+ scatter('plants',110,bounds,(x,z)=>{const h=heightAt(x,z);return land(x,z)&&h>5&&h<250&&!rockyAt(x,z);});
+ scatter('rocks',105,bounds,(x,z)=>{const h=heightAt(x,z);return land(x,z)&&h>180;});
 }
-function region(x,z){if(lakeAt(x,z,0))return'NORTHEAST FRESHWATER LAKE';if(streamDistance(x,z)<5)return'LAKE OUTLET STREAM';if(beachAt(x,z))return'SANDY BEACH / COVE';if(x<78&&z>130&&z<255)return'WESTERN CLIFFS / CAVE';if(x<160&&z>225)return'NORTHWEST HIGHLANDS';if(forestAt(x,z))return'PINE FOREST / WOODLAND';if(x>105&&x<295&&z>95&&z<230)return'CENTRAL GRASSLANDS';return'ISLAND COAST';}
+function region(x,z){
+ const h=heightAt(x,z);
+ if(h<=0)return'OCEAN / OPEN WATER';
+ if(h>1250)return'HIGH MOUNTAINS';
+ if(h>650)return'ROCKY HIGHLANDS';
+ if(h>180)return'UPLAND / WOODLAND';
+ if(h<35)return'COASTAL LOWLAND';
+ return'GRASSLAND';
+}
 
 const keys=new Set();let touchId=null,lastX=0,lastY=0,mobileVertical=0,mobileFast=false,started=false,statsClock=0;
 document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyR'&&started)resetView();});
 document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();mobileVertical=0;});
-function resetView(){camera.position.set(200,32,58);camera.rotation.set(-.10,0,0);}
+function resetView(){camera.position.set(10000,2600,10000);camera.rotation.set(.22,0,0);}
 function startFlying(){started=true;start.hidden=true;hint.hidden=false;if(!matchMedia('(pointer:coarse)').matches&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}}
 flyButton.addEventListener('click',startFlying);canvas.addEventListener('click',()=>{if(started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}});
 document.addEventListener('mousemove',e=>{if(!started||document.pointerLockElement!==canvas)return;camera.rotation.y+=e.movementX*.0022;camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+e.movementY*.0022));});
@@ -191,9 +256,9 @@ function releaseTouch(e){if(e.pointerId===touchId)touchId=null;}canvas.addEventL
 function verticalButton(button,value){button.addEventListener('pointerdown',e=>{e.preventDefault();mobileVertical=value;try{button.setPointerCapture(e.pointerId);}catch(err){}});const stop=()=>mobileVertical=0;button.addEventListener('pointerup',stop);button.addEventListener('pointercancel',stop);button.addEventListener('lostpointercapture',stop);}
 verticalButton(riseButton,1);verticalButton(lowerButton,-1);boostButton.addEventListener('pointerdown',e=>{e.preventDefault();mobileFast=true;try{boostButton.setPointerCapture(e.pointerId);}catch(err){}});const stopBoost=()=>mobileFast=false;boostButton.addEventListener('pointerup',stopBoost);boostButton.addEventListener('pointercancel',stopBoost);boostButton.addEventListener('lostpointercapture',stopBoost);document.querySelectorAll('#mobileMove button').forEach(button=>{const code=button.getAttribute('data-code');button.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(code);try{button.setPointerCapture(e.pointerId);}catch(err){}});const release=()=>keys.delete(code);button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);});
 async function buildWorld(){
- setLoading('Building fixed island terrain…',8);buildOcean();buildIslandOnce();buildCoast();buildLake();buildStream();buildCave();
+ setLoading('Building copied fixed terrain…',8);buildOcean();buildIslandOnce();
  let imported=0;try{imported=await loadKenney();}catch(error){console.warn('Nature Kit load issue',error);warning.textContent='Kenney models could not load this time. Simple fallback trees, rocks and shrubs are being used.';['trees','rocks','plants'].forEach(t=>{if(!models[t].length)models[t].push(fallback(t,0),fallback(t,1));});}
- populate();setLoading('Island ready — '+imported+' Kenney models imported',100);stats.innerHTML='400 × 350 M FIXED MAP<br>NO TERRAIN STREAMING';loading.hidden=true;start.hidden=false;
+ populate();setLoading('Island ready — '+imported+' Kenney models imported',100);stats.innerHTML='44 × 44 KM TERRAIN<br>NO TERRAIN STREAMING';loading.hidden=true;start.hidden=false;
 }
 engine.runRenderLoop(()=>{
  const dt=Math.min(engine.getDeltaTime()/1000,.04);animateOcean(dt);
