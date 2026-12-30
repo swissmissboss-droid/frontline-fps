@@ -4,10 +4,10 @@ A browser-based terrain flyover built with Babylon.js.
 
 ## World
 - The copied Aerial Superiority terrain is the fixed 44 × 44 km base.
-- The full terrain mesh is created once at startup; no terrain chunks stream or regenerate while moving.
-- The scene contains only the terrain and surrounding ocean.
-- The terrain's underwater floor is below sea level; the water surface is at y = 0 m.
-- Ocean waves fade out in shallow water to keep the shoreline stable.
+- The full landscape is one 640 × 640 terrain mesh created once at startup (about 819,000 triangles).
+- No terrain chunks, streaming, or runtime terrain replacement.
+- One flat ocean surface sits at sea level (Y = 0 m); animated water detail is texture-only, so the shoreline geometry does not move.
+- Terrain and ocean both remain in the scene across the full map.
 
 ## Flight controls
 - W / A / S / D or arrow keys: move horizontally
