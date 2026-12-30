@@ -24,10 +24,10 @@ function setLoading(message,progress){loadStatus.textContent=message;progressBar
 try{
 if(!window.BABYLON)throw new Error('Babylon.js did not load. Check your internet connection and reload.');
 const engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:true,powerPreference:'high-performance'});
-const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.60,.76,.86,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.000007;scene.fogColor=new BABYLON.Color3(.60,.76,.86);scene.ambientColor=new BABYLON.Color3(.40,.43,.35);
+const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.72,.84,.92,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.000007;scene.fogColor=new BABYLON.Color3(.72,.84,.92);scene.ambientColor=new BABYLON.Color3(.54,.57,.51);
 const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(10000,2600,10000),scene);camera.minZ=5;camera.maxZ=100000;camera.fov=1.02;camera.rotation.set(.22,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
-const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=1.02;hemi.diffuse=new BABYLON.Color3(.91,.96,.91);hemi.groundColor=new BABYLON.Color3(.25,.31,.24);
-const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.62;sun.diffuse=new BABYLON.Color3(1,.97,.90);
+const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=1.24;hemi.diffuse=new BABYLON.Color3(.98,1,.96);hemi.groundColor=new BABYLON.Color3(.36,.41,.33);
+const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.78;sun.diffuse=new BABYLON.Color3(1,.99,.95);
 
 const WORLD_SIZE=44000,HALF_WORLD=WORLD_SIZE*.5,CX=0,CZ=0,W=WORLD_SIZE,D=WORLD_SIZE,RX=HALF_WORLD,RZ=HALF_WORLD,SEA=0;
 const CARRIER_POS={x:-1150,z:450};
@@ -93,17 +93,17 @@ function forestAt(x,z){const h=getTerrainHeight(x,z);return h>35&&h<750;}
 function validTree(x,z){const h=getTerrainHeight(x,z);return h>25&&h<900&&land(x-150,z)&&land(x+150,z)&&land(x,z-150)&&land(x,z+150)&&!rockyAt(x,z);}
 function terrainColor(h){
  const stops=[
-  [-38,[.12,.18,.18]],
-  [-1,[.20,.27,.23]],
-  [0,[.48,.41,.30]],
-  [12,[.53,.45,.31]],
-  [48,[.37,.43,.25]],
-  [180,[.29,.39,.22]],
-  [480,[.20,.32,.19]],
-  [760,[.29,.31,.27]],
-  [1120,[.43,.42,.37]],
-  [1480,[.61,.60,.54]],
-  [1850,[.83,.85,.81]]
+  [-38,[.19,.26,.25]],
+  [-1,[.28,.36,.31]],
+  [0,[.63,.54,.40]],
+  [12,[.68,.59,.42]],
+  [48,[.50,.59,.35]],
+  [180,[.42,.55,.32]],
+  [480,[.33,.48,.29]],
+  [760,[.43,.44,.38]],
+  [1120,[.57,.55,.48]],
+  [1480,[.73,.72,.66]],
+  [1850,[.91,.93,.89]]
  ];
  if(h<=stops[0][0])return[...stops[0][1],1];
  for(let i=0;i<stops.length-1;i++){
@@ -143,9 +143,9 @@ function createOceanTexture(){
   const wave=Math.sin(6*u+Math.sin(4*v)*.8)+Math.sin(9*(u+v)*.7)+Math.cos(5*v-3*u)*.45;
   const glint=Math.pow(Math.max(0,Math.cos(8*u+5*v+Math.sin(3*v))),12);
   const i=(y*size+x)*4;
-  image.data[i]=Math.max(4,Math.min(255,Math.round(8+wave*2.2+glint*11)));
-  image.data[i+1]=Math.max(0,Math.min(255,Math.round(43+wave*5.5+glint*17)));
-  image.data[i+2]=Math.max(0,Math.min(255,Math.round(65+wave*7+glint*22)));
+  image.data[i]=Math.max(0,Math.min(255,Math.round(24+wave*4+glint*12)));
+  image.data[i+1]=Math.max(0,Math.min(255,Math.round(82+wave*7+glint*20)));
+  image.data[i+2]=Math.max(0,Math.min(255,Math.round(116+wave*9+glint*26)));
   image.data[i+3]=255;
  }
  ctx.putImageData(image,0,0);
@@ -159,10 +159,10 @@ function material(name,color,spec,power){
  m.specularPower=power||12;m.backFaceCulling=false;return m;
 }
 const groundMat=material('island-ground',BABYLON.Color3.White(),new BABYLON.Color3(.045,.052,.038),22);
-groundMat.useVertexColors=true;groundMat.diffuseTexture=createTerrainDetailTexture();groundMat.diffuseTexture.level=.34;
+groundMat.useVertexColors=true;groundMat.diffuseTexture=createTerrainDetailTexture();groundMat.diffuseTexture.level=.88;
 const seaMat=material('ocean',BABYLON.Color3.White(),new BABYLON.Color3(.56,.74,.83),112);
 const oceanTexture=createOceanTexture();seaMat.diffuseTexture=oceanTexture;seaMat.bumpTexture=oceanTexture;
-seaMat.bumpTexture.level=.10;seaMat.emissiveColor=new BABYLON.Color3(.008,.032,.047);seaMat.alpha=1;
+seaMat.bumpTexture.level=.10;seaMat.emissiveColor=new BABYLON.Color3(.018,.045,.065);seaMat.alpha=1;
 seaMat.backFaceCulling=false;
 
 let oceanMesh=null;
