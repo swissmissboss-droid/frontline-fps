@@ -224,9 +224,9 @@ function createPlayer(){
  cylinder('player-neck',.16,.18,[0,1.74,0],skin);sphere('player-head',.44,[0,1.98,0],skin);sphere('player-hair-cap',.34,[0,2.15,-.015],hair);box('player-backpack',[.48,.52,.22],[0,1.36,-.29],pack);
  const legs=[],arms=[];
  for(const side of [-1,1]){
-  const leg=new BABYLON.TransformNode(side<0?'player-left-leg':'player-right-leg',scene);leg.position.set(side*.17,.78,0);leg.parent=root;
+  const leg=new BABYLON.TransformNode(side<0?'player-left-leg':'player-right-leg',scene);leg.position.set(side*.17,.82,0);leg.parent=root;
   cylinder('player-upper-leg',.43,.23,[0,-.22,0],trousers,leg);
-  const knee=new BABYLON.TransformNode('player-knee',scene);knee.position.y=-.43;knee.parent=leg;cylinder('player-lower-leg',.43,.18,[0,-.22,0],trousers,knee);box('player-boot',[.22,.16,.36],[0,-.47,.075],boots,knee);legs.push(leg);
+  const knee=new BABYLON.TransformNode('player-knee',scene);knee.position.y=-.43;knee.parent=leg;cylinder('player-lower-leg',.38,.18,[0,-.19,0],trousers,knee);box('player-boot',[.22,.16,.36],[0,-.30,.075],boots,knee);legs.push(leg);
   const arm=new BABYLON.TransformNode(side<0?'player-left-arm':'player-right-arm',scene);arm.position.set(side*.39,1.58,0);arm.parent=root;cylinder('player-upper-arm',.43,.17,[0,-.21,0],shirt,arm);sphere('player-hand',.17,[0,-.46,.015],skin,arm);arms.push(arm);
  }
  const shadowMat=new BABYLON.StandardMaterial('player-soft-ground-shadow',scene);shadowMat.diffuseColor=new BABYLON.Color3(.07,.09,.07);shadowMat.alpha=.22;shadowMat.disableLighting=true;
