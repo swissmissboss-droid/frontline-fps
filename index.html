@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#17231b">
-<title>The Grasslands — Island Flyover</title>
+<title>The Grasslands — Walkable Island</title>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 <style>
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#9bbbc9;color:#eef3e9;font-family:Inter,system-ui,sans-serif}#renderCanvas{width:100%;height:100%;display:block;touch-action:none;outline:0}button{font:inherit}[hidden]{display:none!important}
@@ -11,21 +11,21 @@
 #mobileFly{display:none;position:fixed;z-index:5;right:14px;bottom:62px;gap:8px}#mobileFly button{width:56px;height:56px;border:1px solid #ffffff66;border-radius:50%;background:#0d1a0f99;color:#f1f6e9;font-size:10px;font-weight:800;touch-action:none}#mobileMove{display:none;position:fixed;z-index:5;left:14px;bottom:66px;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px;gap:5px}#mobileMove button{border:1px solid #ffffff66;border-radius:12px;background:#0d1a0f99;color:#f1f6e9;font-size:18px;font-weight:800;touch-action:none}#mobileMove [data-code="KeyW"]{grid-column:2;grid-row:1}#mobileMove [data-code="KeyA"]{grid-column:1;grid-row:2}#mobileMove [data-code="KeyS"]{grid-column:2;grid-row:2}#mobileMove [data-code="KeyD"]{grid-column:3;grid-row:2}
 @media(pointer:coarse),(max-width:700px){.hud{top:8px;left:8px;right:8px}.panel{padding:8px 9px}.brand{font-size:10px}.sub{font-size:9px}#stats{font-size:9px}#hint{bottom:8px;max-width:calc(100% - 16px);white-space:normal;text-align:center;font-size:10px}.card{padding:26px 22px}.controls{grid-template-columns:1fr;gap:3px}#mobileFly{display:flex;flex-direction:column}#mobileMove{display:grid}}
 </style></head><body>
-<canvas id="renderCanvas" tabindex="0" aria-label="Fixed terrain surrounded by ocean"></canvas>
-<header class="hud"><div class="panel"><div class="brand">THE GRASSLANDS</div><div class="sub">COPIED TERRAIN · FREE FLIGHT</div></div><div class="panel"><div id="stats">BUILDING ISLAND<br>PLEASE WAIT</div></div></header>
-<div id="hint" hidden>WASD / arrows move · Mouse look · SPACE rise · C descend · SHIFT fast · R reset</div>
-<div id="mobileMove"><button data-code="KeyW" type="button">▲</button><button data-code="KeyA" type="button">◀</button><button data-code="KeyS" type="button">▼</button><button data-code="KeyD" type="button">▶</button></div><div id="mobileFly"><button id="flyUp" type="button">RISE</button><button id="flyDown" type="button">LOWER</button><button id="flyBoost" type="button">BOOST</button></div>
-<div id="loadingScreen" class="screen"><div class="card"><div class="eyebrow">BUILDING A FINITE WORLD</div><h1>THE<br>GRASSLANDS</h1><p>The complete terrain is created once before you start. Flying around will not generate or replace terrain.</p><div id="loadStatus">Preparing island…</div><div id="progressTrack"><div id="progressBar"></div></div><div id="warning"></div></div></div>
-<div id="startScreen" class="screen" hidden><div class="card"><div class="eyebrow">THE ISLAND IS READY</div><h1>FLY THE<br>GRASSLANDS.</h1><p>Explore the copied 44 × 44 km terrain. It contains four large landmasses and smaller islands, all surrounded by open water.</p><button class="primary" id="flyButton">START FLYING</button><div class="controls"><div><b>W A S D</b> — Move horizontally</div><div><b>MOUSE</b> — Look around</div><div><b>SPACE</b> — Fly upward</div><div><b>C</b> — Fly downward</div><div><b>SHIFT</b> — Fly faster</div><div><b>R</b> — Reset viewpoint</div></div><p style="font-size:10px;color:#91a28a">WASD or arrow keys move. Click the world to capture the mouse; press ESC to release it.</p></div></div>
+<canvas id="renderCanvas" tabindex="0" aria-label="Walkable terrain surrounded by ocean"></canvas>
+<header class="hud"><div class="panel"><div class="brand">THE GRASSLANDS</div><div class="sub">OPEN WORLD · THIRD-PERSON WALKING</div></div><div class="panel"><div id="stats">BUILDING ISLAND<br>PLEASE WAIT</div></div></header>
+<div id="hint" hidden>WASD / arrows walk · Mouse look · SPACE jump · SHIFT sprint · R reset view</div>
+<div id="mobileMove"><button data-code="KeyW" type="button">▲</button><button data-code="KeyA" type="button">◀</button><button data-code="KeyS" type="button">▼</button><button data-code="KeyD" type="button">▶</button></div><div id="mobileFly"><button id="jumpButton" type="button">JUMP</button><button id="flyBoost" type="button">SPRINT</button></div>
+<div id="loadingScreen" class="screen"><div class="card"><div class="eyebrow">BUILDING A FINITE WORLD</div><h1>THE<br>GRASSLANDS</h1><p>The complete island is created once before you start. Explore it on foot with a visible character; the terrain never generates in chunks.</p><div id="loadStatus">Preparing island…</div><div id="progressTrack"><div id="progressBar"></div></div><div id="warning"></div></div></div>
+<div id="startScreen" class="screen" hidden><div class="card"><div class="eyebrow">THE ISLAND IS READY</div><h1>WALK THE<br>GRASSLANDS.</h1><p>Explore the copied 44 × 44 km terrain as a third-person character. Walk across the land, look around, jump, and sprint.</p><button class="primary" id="flyButton">START WALKING</button><div class="controls"><div><b>W A S D</b> — Walk</div><div><b>MOUSE</b> — Look around</div><div><b>SPACE</b> — Jump</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reset camera</div><div><b>ESC</b> — Release mouse</div></div><p style="font-size:10px;color:#91a28a">Click the world to capture the mouse. Walkable land is solid; the character cannot walk out across the ocean.</p></div></div>
 <script>
 (function(){
-const canvas=document.getElementById('renderCanvas'),boostButton=document.getElementById('flyBoost'),loading=document.getElementById('loadingScreen'),start=document.getElementById('startScreen'),flyButton=document.getElementById('flyButton'),loadStatus=document.getElementById('loadStatus'),progressBar=document.getElementById('progressBar'),warning=document.getElementById('warning'),stats=document.getElementById('stats'),hint=document.getElementById('hint'),riseButton=document.getElementById('flyUp'),lowerButton=document.getElementById('flyDown');
+const canvas=document.getElementById('renderCanvas'),boostButton=document.getElementById('flyBoost'),jumpButton=document.getElementById('jumpButton'),loading=document.getElementById('loadingScreen'),start=document.getElementById('startScreen'),flyButton=document.getElementById('flyButton'),loadStatus=document.getElementById('loadStatus'),progressBar=document.getElementById('progressBar'),warning=document.getElementById('warning'),stats=document.getElementById('stats'),hint=document.getElementById('hint');
 function setLoading(message,progress){loadStatus.textContent=message;progressBar.style.width=Math.max(0,Math.min(100,progress))+'%';}
 try{
 if(!window.BABYLON)throw new Error('Babylon.js did not load. Check your internet connection and reload.');
 const engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:true,powerPreference:'high-performance'});
 const scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.72,.84,.92,1);scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;scene.fogDensity=.000007;scene.fogColor=new BABYLON.Color3(.72,.84,.92);scene.ambientColor=new BABYLON.Color3(.54,.57,.51);
-const camera=new BABYLON.UniversalCamera('free-flight-camera',new BABYLON.Vector3(10000,2600,10000),scene);camera.minZ=5;camera.maxZ=100000;camera.fov=1.02;camera.rotation.set(.22,0,0);camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
+const camera=new BABYLON.UniversalCamera('third-person-camera',new BABYLON.Vector3(6400,254,5392),scene);camera.minZ=.15;camera.maxZ=100000;camera.fov=.9;camera.speed=0;camera.inertia=0;camera.keysUp=[];camera.keysDown=[];camera.keysLeft=[];camera.keysRight=[];
 const hemi=new BABYLON.HemisphericLight('sky-fill',new BABYLON.Vector3(.1,1,.15),scene);hemi.intensity=1.24;hemi.diffuse=new BABYLON.Color3(.98,1,.96);hemi.groundColor=new BABYLON.Color3(.36,.41,.33);
 const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.5,-1,.35),scene);sun.position.set(80,150,-90);sun.intensity=1.78;sun.diffuse=new BABYLON.Color3(1,.99,.95);
 
@@ -208,89 +208,78 @@ function region(x,z){
  if(h<35)return'COAST';
  return'LAND';
 }
-
+const PLAYER_SPAWN={x:6400,z:5400};
+let player=null,cameraYaw=0,cameraPitch=.18,jumpQueued=false,walkClock=0;
+function playerMaterial(name,color){
+ const m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=new BABYLON.Color3(color[0],color[1],color[2]);
+ m.specularColor=new BABYLON.Color3(.12,.12,.10);m.specularPower=24;return m;
+}
+function createPlayer(){
+ const root=new BABYLON.TransformNode('player-character-root',scene);
+ const shirt=playerMaterial('player-shirt',[.20,.34,.24]),trousers=playerMaterial('player-trousers',[.27,.29,.25]),skin=playerMaterial('player-skin',[.72,.52,.37]),boots=playerMaterial('player-boots',[.12,.10,.075]),pack=playerMaterial('player-backpack',[.34,.25,.14]),hair=playerMaterial('player-hair',[.12,.085,.055]);
+ function box(name,size,pos,mat,parent=root){const mesh=BABYLON.MeshBuilder.CreateBox(name,{width:size[0],height:size[1],depth:size[2]},scene);mesh.position.set(...pos);mesh.material=mat;mesh.parent=parent;mesh.isPickable=false;return mesh;}
+ function sphere(name,diameter,pos,mat,parent=root){const mesh=BABYLON.MeshBuilder.CreateSphere(name,{diameter,segments:8},scene);mesh.position.set(...pos);mesh.material=mat;mesh.parent=parent;mesh.isPickable=false;return mesh;}
+ function cylinder(name,height,diameter,pos,mat,parent=root){const mesh=BABYLON.MeshBuilder.CreateCylinder(name,{height,diameterTop:diameter*.86,diameterBottom:diameter,tessellation:7},scene);mesh.position.set(...pos);mesh.material=mat;mesh.parent=parent;mesh.isPickable=false;return mesh;}
+ box('player-torso',[.62,.78,.38],[0,1.28,0],shirt);box('player-vest-front',[.43,.48,.035],[0,1.32,.205],pack);box('player-hips',[.48,.22,.34],[0,.79,0],trousers);
+ cylinder('player-neck',.16,.18,[0,1.74,0],skin);sphere('player-head',.44,[0,1.98,0],skin);sphere('player-hair-cap',.34,[0,2.15,-.015],hair);box('player-backpack',[.48,.52,.22],[0,1.36,-.29],pack);
+ const legs=[],arms=[];
+ for(const side of [-1,1]){
+  const leg=new BABYLON.TransformNode(side<0?'player-left-leg':'player-right-leg',scene);leg.position.set(side*.17,.78,0);leg.parent=root;
+  cylinder('player-upper-leg',.43,.23,[0,-.22,0],trousers,leg);
+  const knee=new BABYLON.TransformNode('player-knee',scene);knee.position.y=-.43;knee.parent=leg;cylinder('player-lower-leg',.43,.18,[0,-.22,0],trousers,knee);box('player-boot',[.22,.16,.36],[0,-.47,.075],boots,knee);legs.push(leg);
+  const arm=new BABYLON.TransformNode(side<0?'player-left-arm':'player-right-arm',scene);arm.position.set(side*.39,1.58,0);arm.parent=root;cylinder('player-upper-arm',.43,.17,[0,-.21,0],shirt,arm);sphere('player-hand',.17,[0,-.46,.015],skin,arm);arms.push(arm);
+ }
+ const shadowMat=new BABYLON.StandardMaterial('player-soft-ground-shadow',scene);shadowMat.diffuseColor=new BABYLON.Color3(.07,.09,.07);shadowMat.alpha=.22;shadowMat.disableLighting=true;
+ const shadow=BABYLON.MeshBuilder.CreateDisc('player-ground-shadow',{radius:.58,tessellation:20},scene);shadow.rotation.x=Math.PI/2;shadow.position.y=.025;shadow.scaling.y=.62;shadow.material=shadowMat;shadow.parent=root;shadow.isPickable=false;
+ root.position.set(PLAYER_SPAWN.x,getTerrainHeight(PLAYER_SPAWN.x,PLAYER_SPAWN.z),PLAYER_SPAWN.z);player={root,legs,arms,velocityY:0,grounded:true};updateFollowCamera();
+}
+function updateFollowCamera(){
+ if(!player)return;const p=player.root.position,target=new BABYLON.Vector3(p.x,p.y+1.25,p.z),distance=7.8,horizontal=Math.cos(cameraPitch)*distance;
+ camera.position.set(target.x-Math.sin(cameraYaw)*horizontal,target.y+1.55+Math.sin(cameraPitch)*distance,target.z-Math.cos(cameraYaw)*horizontal);camera.setTarget(target);
+}
+function updatePlayer(dt){
+ if(!player)return;
+ const forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),strafe=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+ const length=Math.hypot(forward,strafe),scale=length>1?1/length:1,moving=length>0,boosted=keys.has('ShiftLeft')||keys.has('ShiftRight')||mobileFast,speed=boosted?8.5:4.6;
+ let moveX=0,moveZ=0;
+ if(moving){moveX=(Math.sin(cameraYaw)*forward+Math.cos(cameraYaw)*strafe)*scale;moveZ=(Math.cos(cameraYaw)*forward-Math.sin(cameraYaw)*strafe)*scale;
+  const nx=player.root.position.x+moveX*speed*dt,nz=player.root.position.z+moveZ*speed*dt;if(getTerrainHeight(nx,nz)>0){player.root.position.x=nx;player.root.position.z=nz;}player.root.rotation.y=Math.atan2(moveX,moveZ);}
+ if(jumpQueued&&player.grounded){player.velocityY=6.6;player.grounded=false;}jumpQueued=false;
+ const terrainY=getTerrainHeight(player.root.position.x,player.root.position.z);
+ if(!player.grounded){player.velocityY-=18*dt;player.root.position.y+=player.velocityY*dt;if(player.root.position.y<=terrainY){player.root.position.y=terrainY;player.velocityY=0;player.grounded=true;}}else player.root.position.y=terrainY;
+ walkClock+=dt*(boosted?13:9);const swing=moving&&player.grounded?Math.sin(walkClock)*.58:0;
+ player.legs[0].rotation.x=swing;player.legs[1].rotation.x=-swing;player.arms[0].rotation.x=-swing*.72;player.arms[1].rotation.x=swing*.72;
+ if(moving&&player.grounded)player.root.position.y+=Math.abs(Math.sin(walkClock*2))*.025;updateFollowCamera();
+}
 const keys=new Set();
-let touchId=null,lastX=0,lastY=0,mobileVertical=0,mobileFast=false,started=false,statsClock=0;
+let touchId=null,lastX=0,lastY=0,mobileFast=false,started=false,statsClock=0;
 const movementCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
-window.addEventListener('keydown',e=>{
- if(!started)return;
- if(movementCodes.has(e.code)||e.code==='Space'||e.code==='KeyC')e.preventDefault();
- if(e.code==='KeyR'){resetView();return;}
- if(movementCodes.has(e.code)||e.code==='Space'||e.code==='KeyC')keys.add(e.code);
-});
-window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{keys.clear();mobileVertical=0;mobileFast=false;});
-function resetView(){camera.position.set(10000,2600,10000);camera.rotation.set(.22,0,0);}
-function startFlying(){
- started=true;start.hidden=true;hint.hidden=false;canvas.focus({preventScroll:true});
- if(!matchMedia('(pointer:coarse)').matches&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}
-}
+window.addEventListener('keydown',e=>{if(!started)return;if(movementCodes.has(e.code)||e.code==='Space')e.preventDefault();if(e.code==='KeyR'){resetView();return;}if(e.code==='Space')jumpQueued=true;if(movementCodes.has(e.code)||e.code==='Space')keys.add(e.code);});
+window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();mobileFast=false;});
+function resetView(){cameraYaw=0;cameraPitch=.18;if(player)player.root.rotation.y=0;updateFollowCamera();}
+function startFlying(){started=true;start.hidden=true;hint.hidden=false;canvas.focus({preventScroll:true});if(!matchMedia('(pointer:coarse)').matches&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}}
 flyButton.addEventListener('click',startFlying);
-canvas.addEventListener('click',()=>{
- canvas.focus({preventScroll:true});
- if(started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}
-});
-document.addEventListener('mousemove',e=>{
- if(!started||document.pointerLockElement!==canvas)return;
- camera.rotation.y+=e.movementX*.0022;
- camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+e.movementY*.0022));
-});
-canvas.addEventListener('pointerdown',e=>{
- if(e.pointerType!=='touch'||!started)return;
- touchId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
- try{canvas.setPointerCapture(e.pointerId);}catch(err){}
-});
-canvas.addEventListener('pointermove',e=>{
- if(e.pointerType!=='touch'||e.pointerId!==touchId||!started)return;
- const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
- camera.rotation.y+=dx*.004;
- camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+dy*.004));
-});
-function releaseTouch(e){if(e.pointerId===touchId)touchId=null;}
-canvas.addEventListener('pointerup',releaseTouch);canvas.addEventListener('pointercancel',releaseTouch);
-function verticalButton(button,value){
- button.addEventListener('pointerdown',e=>{e.preventDefault();mobileVertical=value;try{button.setPointerCapture(e.pointerId);}catch(err){}});
- const stop=()=>mobileVertical=0;
- button.addEventListener('pointerup',stop);button.addEventListener('pointercancel',stop);button.addEventListener('lostpointercapture',stop);
-}
-verticalButton(riseButton,1);verticalButton(lowerButton,-1);
+canvas.addEventListener('click',()=>{canvas.focus({preventScroll:true});if(started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock();}catch(e){}}});
+document.addEventListener('mousemove',e=>{if(!started||document.pointerLockElement!==canvas)return;cameraYaw+=e.movementX*.0022;cameraPitch=Math.max(-.18,Math.min(.82,cameraPitch-e.movementY*.0022));});
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!started)return;touchId=e.pointerId;lastX=e.clientX;lastY=e.clientY;try{canvas.setPointerCapture(e.pointerId);}catch(err){}});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'||e.pointerId!==touchId||!started)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;cameraYaw+=dx*.004;cameraPitch=Math.max(-.18,Math.min(.82,cameraPitch-dy*.004));});
+function releaseTouch(e){if(e.pointerId===touchId)touchId=null;}canvas.addEventListener('pointerup',releaseTouch);canvas.addEventListener('pointercancel',releaseTouch);
+jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();jumpQueued=true;try{jumpButton.setPointerCapture(e.pointerId);}catch(err){}});
 boostButton.addEventListener('pointerdown',e=>{e.preventDefault();mobileFast=true;try{boostButton.setPointerCapture(e.pointerId);}catch(err){}});
-const stopBoost=()=>mobileFast=false;
-boostButton.addEventListener('pointerup',stopBoost);boostButton.addEventListener('pointercancel',stopBoost);boostButton.addEventListener('lostpointercapture',stopBoost);
-document.querySelectorAll('#mobileMove button').forEach(button=>{
- const code=button.getAttribute('data-code');
- button.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(code);try{button.setPointerCapture(e.pointerId);}catch(err){}});
- const release=()=>keys.delete(code);
- button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);
-});
+const stopBoost=()=>mobileFast=false;boostButton.addEventListener('pointerup',stopBoost);boostButton.addEventListener('pointercancel',stopBoost);boostButton.addEventListener('lostpointercapture',stopBoost);
+document.querySelectorAll('#mobileMove button').forEach(button=>{const code=button.getAttribute('data-code');button.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(code);try{button.setPointerCapture(e.pointerId);}catch(err){}});const release=()=>keys.delete(code);button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);});
 async function buildWorld(){
  setLoading('Building copied fixed terrain…',20);
- buildOcean();buildIslandOnce();
- setLoading('Terrain ready — no other assets loaded.',100);
- stats.innerHTML='44 × 44 KM TERRAIN<br>SEA LEVEL: 0 M';
+ buildOcean();buildIslandOnce();createPlayer();
+ setLoading('Walkable island ready.',100);
+ stats.innerHTML='CHARACTER READY<br>WALK THE ISLAND';
  loading.hidden=true;start.hidden=false;
 }
 
 
 engine.runRenderLoop(()=>{
- const dt=Math.min(engine.getDeltaTime()/1000,.04);animateOcean(dt);
- if(started){
-  const yaw=camera.rotation.y;
-  const forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
-  const strafe=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
-  const vertical=(keys.has('Space')?1:0)-(keys.has('KeyC')?1:0)+mobileVertical;
-  const horizontalLength=Math.hypot(forward,strafe),horizontalScale=horizontalLength>1?1/horizontalLength:1;
-  const boosted=keys.has('ShiftLeft')||keys.has('ShiftRight')||mobileFast;
-  const horizontalSpeed=boosted?2200:650,verticalSpeed=boosted?1400:450;
-  camera.position.x+=(Math.sin(yaw)*forward+Math.cos(yaw)*strafe)*horizontalSpeed*dt*horizontalScale;
-  camera.position.z+=(Math.cos(yaw)*forward-Math.sin(yaw)*strafe)*horizontalSpeed*dt*horizontalScale;
-  camera.position.y+=vertical*verticalSpeed*dt;
- }
- statsClock+=dt;
- if(statsClock>.22){
-  statsClock=0;
-  stats.innerHTML='X '+(camera.position.x/1000).toFixed(1)+' KM · Z '+(camera.position.z/1000).toFixed(1)+' KM<br>ALT '+camera.position.y.toFixed(0)+' M · '+region(camera.position.x,camera.position.z)+'<br>WASD MOVE · SHIFT BOOST';
- }
+ const dt=Math.min(engine.getDeltaTime()/1000,.04);animateOcean(dt);if(started)updatePlayer(dt);statsClock+=dt;
+ if(statsClock>.22){statsClock=0;const p=player.root.position;stats.innerHTML='X '+(p.x/1000).toFixed(2)+' KM · Z '+(p.z/1000).toFixed(2)+' KM<br>GROUND '+p.y.toFixed(0)+' M · '+region(p.x,p.z)+'<br>WASD WALK · SHIFT SPRINT';}
  scene.render();
 });
 window.addEventListener('resize',()=>engine.resize());buildWorld().catch(error=>{console.error(error);loading.hidden=false;loadStatus.textContent='Could not finish building the island: '+(error.message||error);warning.textContent='Reload the page to try again.';});
